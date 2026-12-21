@@ -1,0 +1,635 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Easy Image · 本地生图控制台</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header class="masthead">
+  <a class="brand" href="/" aria-label="Easy Image">
+    <span class="monogram">E</span>
+    <span class="brand-text">
+      <b>EASY IMAGE</b>
+      <span>让艺术变简单 — Art Made Easy</span>
+    </span>
+  </a>
+  <div class="head-tools">
+    <button type="button" class="tool" id="searchBtn" title="搜索作品">
+      <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg><span>搜索</span>
+    </button>
+    <span class="conn" id="comfyStatus"><i></i><span id="comfyStatusText">ComfyUI 检测中…</span></span>
+    <button type="button" class="text-btn hidden" id="btnStartComfy">启动</button>
+    <button type="button" class="tool icon-only" id="themeBtn" title="切换浅色 / 深色">
+      <svg class="icon-moon" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 019.5 4a8 8 0 1010.5 10.5z"/></svg>
+      <svg class="icon-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+    </button>
+    <button type="button" class="tool icon-only" id="setBtn" title="设置">
+      <svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg>
+    </button>
+    <div class="popover" id="setPop">
+      <button type="button" data-set="donate">捐赠</button>
+      <button type="button" data-set="about">关于 Easy Image</button>
+    </div>
+  </div>
+</header>
+
+<div class="shell">
+  <nav class="side-nav" aria-label="主导航">
+    <ul>
+      <li><a class="on" data-nav="create" href="#top"><span class="idx">01</span><span class="lbl">创作</span></a></li>
+      <li><a data-nav="history" href="#worksSection"><span class="idx">02</span><span class="lbl">历史记录</span></a></li>
+      <li class="nav-sep" aria-hidden="true"></li>
+      <li><a data-nav="models" href="#secModel"><span class="idx">03</span><span class="lbl">模型库</span></a></li>
+      <li><a data-nav="loras" href="#secLora"><span class="idx">04</span><span class="lbl">LoRA 管理</span></a></li>
+      <li><a data-nav="prompts" href="#"><span class="idx">05</span><span class="lbl">提示词库</span></a></li>
+      <li><a data-nav="workflows" href="#"><span class="idx">06</span><span class="lbl">工作流</span></a></li>
+      <li><a data-nav="settings" href="#"><span class="idx">07</span><span class="lbl">设置</span></a></li>
+    </ul>
+    <div class="nav-foot"><b>队列 <span id="queueState">—</span></b>ComfyUI v0.49 · RX 6800 XT</div>
+  </nav>
+
+  <main class="content" id="top">
+    <div class="kicker-row">
+      <span class="k">Atelier · 创作台</span>
+      <span class="t" id="kickerDate">2026.12.20</span>
+    </div>
+
+    <section class="studio">
+      <!-- 左：创作控制 -->
+      <div class="controls">
+        <!-- 模式 -->
+        <div class="sec">
+          <div class="mode-tabs" id="modeTabs">
+            <button type="button" class="on" data-mode="t2i">文生图</button>
+            <button type="button" class="hidden" data-mode="i2i">图生图</button>
+          </div>
+          <div id="i2iPanel" class="hidden">
+            <label class="dropzone" id="dropzone">
+              <b>拖入参考图，或点击上传</b>
+              <small>图生图暂未接入 · 当前仅支持文生图</small>
+            </label>
+          </div>
+        </div>
+
+        <!-- 底模 -->
+        <div class="sec" id="secModel">
+          <div class="sec-head">
+            <h3>底模 <em>Base Model</em></h3>
+            <span class="meta" id="modelMeta">—</span>
+          </div>
+          <div class="model-list" id="modelList"></div>
+          <div class="sub-label-row">
+            <span class="sub-label">工作流预设</span>
+            <button type="button" class="text-btn" id="saveWfPresetBtn" title="把当前参数保存到工作流预设">保存工作流</button>
+          </div>
+          <select class="ctl" id="presetSel"></select>
+        </div>
+
+        <!-- LoRA -->
+        <div class="sec" id="secLora">
+          <div class="sec-head">
+            <h3>LoRA 管理 <em>LoRA</em></h3>
+            <span class="meta" id="loraMeta">—</span>
+            <button type="button" class="link-btn" id="loraAddBtn" style="margin-left:auto">＋ 添加</button>
+          </div>
+          <div class="lora-wrap">
+            <div class="lora-list" id="loraList"></div>
+            <div class="popover" id="loraPop" style="left:0;right:auto;width:100%;max-height:236px;overflow-y:auto;padding:0"></div>
+          </div>
+        </div>
+
+        <!-- 提示词 -->
+        <div class="sec">
+          <div class="sec-head">
+            <h3>提示词 <em>Prompt</em></h3>
+            <span class="sec-tools">
+              <button type="button" class="text-btn" id="promptSaveLibBtn" title="把当前提示词存入提示词库">存入词库</button>
+              <button type="button" class="text-btn" id="promptTriggerBtn" title="把当前启用 LoRA 的触发词补进提示词">＋触发词</button>
+              <span class="meta" id="promptCount">0 / 20000</span>
+            </span>
+          </div>
+          <textarea class="ctl" id="promptBox" maxlength="20000" spellcheck="false" placeholder="输入你的创意想法…&#10;例如：一位白发少女，站在樱花树下，微风吹拂，唯美的氛围"></textarea>
+          <div class="prompt-foot">
+            <label class="neg-toggle"><input type="checkbox" id="negCheck">负向提示词</label>
+            <span id="negHint">—</span>
+          </div>
+          <div id="negWrap" class="hidden">
+            <textarea class="ctl" id="negBox" spellcheck="false" placeholder="negative prompt…"></textarea>
+          </div>
+        </div>
+
+        <!-- 参数 -->
+        <div class="sec">
+          <div class="sec-head">
+            <h3>参数 <em>Parameters</em></h3>
+            <span class="meta" id="sizeMeta">—</span>
+          </div>
+          <div class="prow">
+            <span class="k">图片尺寸</span>
+            <div class="v"><select class="ctl" id="sizeSel"></select></div>
+          </div>
+          <div class="prow">
+            <span class="k">采样步数</span>
+            <div class="v"><input type="range" id="stepsRange" min="1" max="40" step="1"><input type="number" class="num" id="stepsNum" min="1" max="60"></div>
+          </div>
+          <div class="prow">
+            <span class="k">CFG</span>
+            <div class="v"><input type="range" id="cfgRange" min="0" max="10" step="0.1"><input type="number" class="num" id="cfgNum" min="0" max="20" step="0.1"></div>
+          </div>
+          <div class="prow">
+            <span class="k">随机种子</span>
+            <div class="v"><input type="text" class="ctl" id="seedIn" inputmode="numeric" style="flex:1;text-align:right;font-variant-numeric:tabular-nums"><button type="button" class="text-btn" id="diceBtn">随机</button><label class="seed-lock" id="seedLockLbl" title="锁定种子：生成完成后不自动更换"><input type="checkbox" id="seedLock" aria-label="锁定随机种子"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="1"/><path class="lk-closed" d="M8 11V8a4 4 0 018 0v3"/><path class="lk-open" d="M8 11V8a4 4 0 017.7-1.5"/></svg></label></div>
+          </div>
+          <div class="prow">
+            <span class="k">文件名前缀</span>
+            <div class="v"><input type="text" class="ctl" id="prefixIn" spellcheck="false"></div>
+          </div>
+          <div class="prow">
+            <span class="k">生成数量</span>
+            <div class="v"><div class="seg-row" id="batchSeg"></div></div>
+          </div>
+        </div>
+
+        <!-- 高级参数 -->
+        <div class="sec" style="padding-bottom:8px;">
+          <button type="button" class="adv-toggle" id="advToggle" aria-expanded="false">
+            <span>高级参数<em>Advanced</em></span>
+            <svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg>
+          </button>
+          <div class="adv-wrap" id="advWrap">
+            <div class="adv-inner">
+              <div class="prow">
+                <span class="k">采样器</span>
+                <div class="v"><select class="ctl" id="samplerSel"></select></div>
+              </div>
+              <div class="prow">
+                <span class="k">调度器</span>
+                <div class="v"><select class="ctl" id="schedSel"></select></div>
+              </div>
+              <div class="prow">
+                <span class="k">降噪</span>
+                <div class="v"><input type="range" id="denoiseRange" min="0" max="1" step="0.05"><input type="number" class="num" id="denoiseNum" min="0" max="1" step="0.05"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <button type="button" class="gen-btn" id="genBtn"><span id="genLabel">开始生成</span><span class="bar" id="genBar"></span></button>
+        <div class="gen-note" id="genNote">—</div>
+      </div>
+
+      <!-- 右：作品展示 -->
+      <div class="showcase">
+        <div class="showcase-head">
+          <span class="k">Current Work · 当前作品</span>
+          <span class="c" id="showIndex">N° —</span>
+        </div>
+        <div class="artwork" id="artwork">
+          <span class="no" id="artNo">—</span>
+          <img id="artImg" src="" alt="当前作品" title="点击查看大图">
+          <div class="art-empty" id="artEmpty"><b>还没有作品</b><span>在左侧输入提示词，生成第一张图</span></div>
+          <div class="progress" id="artProgress"><i id="artProgressBar"></i></div>
+          <div class="plabel" id="artPLabel">生成中</div>
+        </div>
+        <div class="art-warn" id="artWarn">
+          <span id="artWarnText"></span>
+          <button type="button" id="artInterrupt">中断</button>
+        </div>
+        <div class="caption">
+          <div class="info">
+            <h2 class="title" id="artTitle">—</h2>
+            <div class="meta" id="artMeta">—</div>
+          </div>
+          <div class="acts" id="artActs">
+            <button type="button" data-act="download">下载</button>
+            <button type="button" data-act="2k">放大 2K</button>
+            <button type="button" data-act="4k">放大 4K</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 底部作品区 -->
+    <section class="works" id="worksSection">
+      <div class="works-head">
+        <div class="works-head-l">
+          <h2>近期作品<em>Recent Works</em></h2>
+          <button type="button" class="works-compare-btn" id="compareStartBtn">图片对比</button>
+          <button type="button" class="works-compare-btn" id="batchDelBtn">批量删除</button>
+        </div>
+        <div class="works-filter" id="worksFilter">
+          <button type="button" class="on" data-f="all">全部</button>
+          <button type="button" data-f="fav">收藏</button>
+          <button type="button" id="searchClear" class="hidden" title="清除搜索"></button>
+        </div>
+      </div>
+      <div class="compare-bar hidden" id="compareBar">
+        <span class="compare-bar-count" id="compareBarText">已选 0 / 4</span>
+        <span class="compare-bar-hint" id="compareBarHint">点击图片选择要对比的作品（2–4 张）</span>
+        <span class="compare-bar-acts">
+          <button type="button" class="text-btn" id="compareCancelBtn">取消</button>
+          <button type="button" class="text-btn" id="compareGoBtn" disabled>开始对比</button>
+        </span>
+      </div>
+      <div class="masonry" id="masonry"></div>
+      <div class="works-hidden" id="worksHiddenBox"></div>
+    </section>
+  </main>
+</div>
+
+<!-- 模型库 -->
+<div class="modal" id="modelsModal" role="dialog" aria-modal="true" aria-label="模型库">
+  <div class="modal-sheet">
+    <div class="modal-head">
+      <div>
+        <span class="k">Library · 模型库</span>
+        <h2>模型库<em>Model Library</em></h2>
+      </div>
+      <button type="button" class="modal-close" id="modelsClose">关闭 ✕</button>
+    </div>
+    <div class="modal-body" id="modelsBody"></div>
+    <div class="modal-foot">
+      <span>模型文件位于 ComfyUI/models/ · 新增文件后点击刷新</span>
+      <button type="button" class="text-btn" id="modelsRefresh">刷新</button>
+    </div>
+  </div>
+</div>
+
+<!-- 工作流 -->
+<div class="modal" id="wfModal" role="dialog" aria-modal="true" aria-label="工作流">
+  <div class="modal-sheet modal-sheet-lg">
+    <div class="modal-head">
+      <div>
+        <span class="k">Workflow · 工作流</span>
+        <h2>工作流<em>Workflow Presets</em></h2>
+      </div>
+      <button type="button" class="modal-close" id="wfModalClose">关闭 ✕</button>
+    </div>
+    <div class="lora-mgr">
+      <aside class="lora-presets">
+        <div class="lora-presets-head"><span>工作流预设</span><span id="wfPresetCount"></span><button type="button" class="link-btn" id="wfNewBtn" style="margin-left:auto">＋ 新建</button></div>
+        <div class="wf-new-row hidden" id="wfNewRow">
+          <select class="ctl" id="wfNewModel" aria-label="选择底模"></select>
+          <span class="wf-new-hint" id="wfNewHint"></span>
+          <input type="text" id="wfNewName" placeholder="新工作流名称，如 hiyuki_cafe_16x9" spellcheck="false" maxlength="48">
+          <div class="wf-new-acts">
+            <button type="button" class="text-btn" id="wfNewConfirm">创建</button>
+            <button type="button" class="text-btn" id="wfNewCancel">取消</button>
+          </div>
+        </div>
+        <div class="lora-preset-list" id="wfPresetList"></div>
+        <div class="wf-hidden-box" id="wfHiddenBox"></div>
+      </aside>
+      <section class="lora-editor">
+        <div class="lora-editor-head">
+          <div style="min-width:0">
+            <b id="wfPresetName">—</b>
+            <span id="wfPresetFile">—</span>
+          </div>
+          <div class="wf-head-tools">
+            <span class="lib-tag" id="wfPresetGroup">—</span>
+            <button type="button" class="text-btn" id="wfDefaultBtn">设为默认</button>
+            <button type="button" class="text-btn danger" id="wfDeleteBtn">删除</button>
+          </div>
+        </div>
+        <div class="wf-empty hidden" id="wfEmpty">还没有工作流预设，点击左侧「＋ 新建」创建第一个工作流。</div>
+        <div class="wf-body" id="wfBody">
+          <div class="wf-sec">
+            <div class="wf-sec-title">提示词<em>Prompt</em></div>
+            <textarea class="ctl" id="wfPrompt" spellcheck="false" placeholder="正向提示词…"></textarea>
+            <div class="wf-neg-head">
+              <label class="neg-toggle"><input type="checkbox" id="wfNegCheck">负向提示词</label>
+              <span id="wfNegHint"></span>
+            </div>
+            <textarea class="ctl" id="wfNeg" spellcheck="false" placeholder="negative prompt…"></textarea>
+          </div>
+          <div class="wf-sec">
+            <div class="wf-sec-title">生成参数<em>Parameters</em></div>
+            <div class="wf-grid">
+              <label class="wf-field"><span>宽 Width</span><input class="num" type="number" id="wfWidth" min="64" max="4096" step="8"></label>
+              <label class="wf-field"><span>高 Height</span><input class="num" type="number" id="wfHeight" min="64" max="4096" step="8"></label>
+              <label class="wf-field"><span>每版张数</span><input class="num" type="number" id="wfBatch" min="1" max="8"></label>
+              <label class="wf-field"><span>步数 Steps</span><input class="num" type="number" id="wfSteps" min="1" max="200"></label>
+              <label class="wf-field"><span>CFG</span><input class="num" type="number" id="wfCfg" min="0" max="50" step="0.1"></label>
+              <label class="wf-field"><span>降噪 Denoise</span><input class="num" type="number" id="wfDenoise" min="0" max="1" step="0.05"></label>
+              <label class="wf-field"><span>采样器</span><select class="ctl" id="wfSampler"></select></label>
+              <label class="wf-field"><span>调度器</span><select class="ctl" id="wfScheduler"></select></label>
+              <label class="wf-field"><span>种子 Seed</span><input class="ctl" type="text" id="wfSeed" inputmode="numeric"></label>
+              <label class="wf-field"><span>保存前缀</span><input class="ctl" type="text" id="wfPrefix" spellcheck="false"></label>
+            </div>
+          </div>
+          <div class="wf-sec">
+            <div class="wf-sec-title">LoRA 链<em>LoRA Chain</em>
+              <span class="wf-lora-actions"><span id="wfLoraCount"></span></span>
+            </div>
+            <div class="wf-lora-chips" id="wfLoraChips"></div>
+            <div class="wf-lora-add" id="wfLoraAddRow">
+              <select class="ctl" id="wfLoraAddSel" aria-label="选择要添加的 LoRA"></select>
+              <button type="button" class="text-btn" id="wfLoraAddBtn">＋ 添加</button>
+            </div>
+          </div>
+        </div>
+        <div class="lora-editor-foot" id="wfEditorFoot">
+          <span class="lora-hint" id="wfDirtyHint"></span>
+          <div class="lora-editor-btns">
+            <button type="button" class="text-btn" id="wfResetBtn">重置</button>
+            <button type="button" class="gen-btn lora-save-btn" id="wfSaveBtn">保存到预设</button>
+          </div>
+        </div>
+      </section>
+    </div>
+    <div class="modal-foot">
+      <span>保存后写入 workflows/ 对应工作流文件 · 含提示词、画幅、采样与 LoRA 链</span>
+    </div>
+  </div>
+</div>
+
+<!-- LoRA 管理 -->
+<div class="modal" id="loraModal" role="dialog" aria-modal="true" aria-label="LoRA 管理">
+  <div class="modal-sheet">
+    <div class="modal-head">
+      <div>
+        <span class="k">Library · LoRA 管理</span>
+        <h2>LoRA 管理<em>LoRA Library</em></h2>
+      </div>
+      <button type="button" class="modal-close" id="loraModalClose">关闭 ✕</button>
+    </div>
+    <div class="modal-body" id="loraModalBody"></div>
+    <div class="modal-foot">
+      <span>LoRA 文件位于 ComfyUI/models/loras/ · 自定义名称、分类与说明保存在面板数据库，不改原文件名</span>
+      <button type="button" class="text-btn" id="loraModalRefresh">刷新</button>
+    </div>
+  </div>
+</div>
+
+<!-- 提示词库 -->
+<div class="modal" id="promptModal" role="dialog" aria-modal="true" aria-label="提示词库">
+  <div class="modal-sheet">
+    <div class="modal-head">
+      <div>
+        <span class="k">Library · 提示词库</span>
+        <h2>提示词库<em>Prompt Library</em></h2>
+      </div>
+      <button type="button" class="modal-close" id="promptModalClose">关闭 ✕</button>
+    </div>
+    <div class="prompt-lib">
+      <div class="prompt-lib-bar">
+        <input type="text" id="promptSearch" placeholder="搜索标题或提示词…" spellcheck="false">
+        <button type="button" class="link-btn" id="promptNewBtn">＋ 新建提示词</button>
+      </div>
+      <div class="prompt-editor hidden" id="promptEditor">
+        <input type="text" id="promptLibTitle" maxlength="80" placeholder="标题（选填）" spellcheck="false">
+        <div class="prompt-editor-cols">
+          <div class="prompt-editor-field">
+            <span class="prompt-editor-lbl">正向提示词 <em id="promptLibCount">0 / 20000</em></span>
+            <textarea id="promptLibText" maxlength="20000" spellcheck="false" placeholder="正向提示词…"></textarea>
+          </div>
+          <div class="prompt-editor-field">
+            <span class="prompt-editor-lbl">负向提示词（选填） <em id="promptLibNegCount">0 / 4000</em></span>
+            <textarea id="promptLibNeg" maxlength="4000" spellcheck="false" placeholder="负向提示词（选填）…"></textarea>
+          </div>
+        </div>
+        <div class="prompt-editor-acts">
+          <button type="button" class="text-btn" id="promptEditCancel">取消</button>
+          <button type="button" class="gen-btn lora-save-btn" id="promptEditSave">保存</button>
+        </div>
+      </div>
+      <div class="prompt-lib-list" id="promptLibList"></div>
+    </div>
+    <div class="modal-foot">
+      <span>提示词保存在面板数据库 panel/data/panel.db · 点「填入」写回创作区</span>
+    </div>
+  </div>
+</div>
+
+<!-- 设置 -->
+<div class="modal" id="setModal" role="dialog" aria-modal="true" aria-label="设置">
+  <div class="modal-sheet modal-sheet-sm">
+    <div class="modal-head">
+      <div>
+        <span class="k">Settings · 设置</span>
+        <h2>设置<em>Settings</em></h2>
+      </div>
+      <button type="button" class="modal-close" id="setModalClose">关闭 ✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="set-row">
+        <div class="set-info">
+          <b>每图一进程</b>
+          <span>每次提交图片前先重启 ComfyUI（结束旧进程再重新启动），避免同一进程连续出图时显存换页导致单步变慢。每版张数大于 1 时会拆成逐张串行：每张前重启一次，种子依次 +1；重启需要额外等待，放大不受影响。</span>
+        </div>
+        <label class="switch" title="每图一进程"><input type="checkbox" id="prefRestartEach"><i></i></label>
+      </div>
+      <div class="set-row">
+        <div class="set-info">
+          <b>单步执行上限</b>
+          <span>相邻两次进度之间的耗时超过该值时，在作品区显示提示和「中断」按钮；第 1 步包含模型加载，不参与判断。0 表示不限制。</span>
+        </div>
+        <div class="set-num"><input type="number" id="prefStepLimit" min="0" max="3600" step="1" inputmode="numeric" aria-label="单步执行上限（秒）"><span>秒</span></div>
+      </div>
+      <div class="set-row">
+        <div class="set-info">
+          <b>单图生成上限</b>
+          <span>单张图从提交到完成的用时超过该值时，在作品区显示提示和「中断」按钮（不会自动中断）。0 表示不限制。</span>
+        </div>
+        <div class="set-num"><input type="number" id="prefImageLimit" min="0" max="86400" step="1" inputmode="numeric" aria-label="单图生成上限（秒）"><span>秒</span></div>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <span>设置保存在面板数据库 panel/data/panel.db</span>
+    </div>
+  </div>
+</div>
+
+<!-- 作品对比 -->
+<div class="compare-view" id="compareView" role="dialog" aria-modal="true" aria-label="作品对比">
+  <div class="compare-head">
+    <div class="compare-head-l">
+      <span class="k">Compare · 作品对比</span>
+      <span class="compare-summary" id="compareSummary">—</span>
+    </div>
+    <div class="compare-head-r">
+      <button type="button" class="compare-btn" id="compareParamsBtn">参数对比</button>
+      <button type="button" class="compare-btn" id="compareClose">关闭 ✕</button>
+    </div>
+  </div>
+  <div class="compare-grid" id="compareGrid"></div>
+</div>
+
+<!-- 参数对比 -->
+<div class="modal" id="compareParamsModal" role="dialog" aria-modal="true" aria-label="参数对比">
+  <div class="modal-sheet compare-params-sheet">
+    <div class="modal-head">
+      <div>
+        <span class="k">Parameters · 参数对比</span>
+        <h2>参数对比<em>Compare Parameters</em></h2>
+      </div>
+      <button type="button" class="modal-close" id="compareParamsClose">关闭 ✕</button>
+    </div>
+    <div class="modal-body" id="compareParamsBody"></div>
+    <div class="modal-foot">
+      <span id="compareParamsFoot">不同项会高亮显示 · 参数来自生成快照或 PNG 元数据，放大图取原图参数</span>
+    </div>
+  </div>
+</div>
+
+<!-- 生成参数 -->
+<div class="modal" id="paramsModal" role="dialog" aria-modal="true" aria-label="生成参数">
+  <div class="modal-sheet params-sheet">
+    <div class="modal-head">
+      <div style="min-width:0">
+        <span class="k">Parameters · 生成参数</span>
+        <h2>生成参数<em>Snapshot</em></h2>
+      </div>
+      <button type="button" class="modal-close" id="paramsClose">关闭 ✕</button>
+    </div>
+    <div class="modal-body" id="paramsBody"></div>
+    <div class="modal-foot">
+      <span id="paramsFoot">生成时保存的参数快照</span>
+      <button type="button" class="text-btn hidden" id="paramsApplyBtn" title="把这张图的生成参数回填到创作台（不修改预设文件）">放到创作台</button>
+    </div>
+  </div>
+</div>
+
+<!-- 捐赠 -->
+<div class="modal" id="donateModal" role="dialog" aria-modal="true" aria-label="捐赠">
+  <div class="modal-sheet modal-sheet-sm">
+    <div class="modal-head">
+      <div>
+        <span class="k">Donate · 捐赠</span>
+        <h2>捐赠<em>Support</em></h2>
+      </div>
+      <button type="button" class="modal-close" id="donateClose">关闭 ✕</button>
+    </div>
+    <div class="modal-body donate-body">
+      <p class="about-lead">感谢你愿意支持 Easy Image。</p>
+      <p>如果这个本地创作台帮到了你，可以扫码请作者喝杯咖啡；捐赠完全自愿，不影响任何功能。</p>
+      <div class="donate-qr-wrap">
+        <img id="donateQr" src="/donate-qr" alt="微信收款码">
+        <span class="donate-qr-cap">微信扫码捐赠</span>
+      </div>
+      <p class="about-note">让艺术变简单 — Art Made Easy.</p>
+    </div>
+    <div class="modal-foot">
+      <span>Easy Image · 本地生图控制台</span>
+    </div>
+  </div>
+</div>
+
+<!-- 关于 -->
+<div class="modal" id="aboutModal" role="dialog" aria-modal="true" aria-label="关于 Easy Image">
+  <div class="modal-sheet modal-sheet-sm">
+    <div class="modal-head">
+      <div>
+        <span class="k">About · 关于</span>
+        <h2>Easy Image<em>关于</em></h2>
+      </div>
+      <button type="button" class="modal-close" id="aboutClose">关闭 ✕</button>
+    </div>
+    <div class="modal-body about-body">
+      <p class="about-lead">Easy Image 是一个运行在本机的 AI 图像创作控制台，为《鸣潮》同人二创而搭建。</p>
+      <p>它把 ComfyUI 的工作流、模型、LoRA 与提示词整理成一张简洁的创作台：选择底模与预设、调整参数、一键生成，再把作品收藏、放大与归档。所有数据都保存在本机，画作不离开这台电脑。</p>
+      <div class="about-sec">
+        <span class="k">本地环境 Local Stack</span>
+        <ul>
+          <li><b>推理引擎</b>ComfyUI v0.49.0</li>
+          <li><b>加速后端</b>PyTorch 2.13 · ROCm 10.0（AMD gfx1030）</li>
+          <li><b>显卡</b>AMD Radeon RX 6800 XT 16GB</li>
+          <li><b>控制台</b>Python 标准库 HTTP 服务 + SQLite · 无第三方依赖</li>
+        </ul>
+      </div>
+      <p class="about-note">让艺术变简单 — Art Made Easy.</p>
+    </div>
+    <div class="modal-foot">
+      <span>Easy Image · 本地生图控制台</span>
+    </div>
+  </div>
+</div>
+
+<!-- 灯箱 -->
+<div class="lightbox" id="lightbox" role="dialog" aria-modal="true" aria-label="图片预览">
+  <button type="button" class="lb-close" id="lbClose">关闭 ✕</button>
+  <button type="button" class="lb-nav lb-prev" id="lbPrev" title="上一张（←）">‹ 上一张</button>
+  <button type="button" class="lb-nav lb-next" id="lbNext" title="下一张（→）">下一张 ›</button>
+  <div class="lb-inner">
+    <img id="lbImg" alt="">
+    <div class="lb-bar">
+      <span class="nm" id="lbName">—</span>
+      <span class="lm" id="lbMeta"></span>
+      <div class="acts">
+        <button type="button" data-act="params">查看参数</button>
+        <button type="button" data-act="2k">放大 2K</button>
+        <button type="button" data-act="4k">放大 4K</button>
+        <button type="button" data-act="download">下载原图</button>
+        <button type="button" class="del" data-act="delete">删除</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 搜索浮层 -->
+<div class="search-overlay" id="searchOverlay">
+  <input id="searchInput" placeholder="搜索作品文件名…" spellcheck="false">
+  <div class="hint">按 Enter 搜索 · Esc 关闭</div>
+</div>
+
+<!-- 保存工作流 -->
+<div class="modal" id="saveWfModal" role="dialog" aria-modal="true" aria-label="保存工作流">
+  <div class="modal-sheet modal-sheet-xs">
+    <div class="modal-head">
+      <div>
+        <span class="k">Workflow · 保存工作流</span>
+        <h2>保存工作流<em>Save Workflow</em></h2>
+      </div>
+      <button type="button" class="modal-close" id="saveWfClose">关闭 ✕</button>
+    </div>
+    <div class="modal-body save-wf-body">
+      <div class="save-wf-cur" id="saveWfCur"></div>
+      <div class="save-wf-block">
+        <div class="save-wf-title">覆盖当前预设</div>
+        <p class="save-wf-desc" id="saveWfOverwriteDesc">把当前表单参数写回当前工作流预设文件，不改编号和名称。</p>
+        <button type="button" class="text-btn" id="saveWfOverwriteBtn">覆盖保存</button>
+      </div>
+      <div class="save-wf-block">
+        <div class="save-wf-title">新增预设</div>
+        <p class="save-wf-desc">用当前表单参数新建一个工作流预设文件，不会改动当前预设。</p>
+        <div class="save-wf-newrow">
+          <input type="text" id="saveWfNewName" maxlength="48" placeholder="新预设名称，如 hiyuki_cafe_16x9" spellcheck="false">
+          <button type="button" class="text-btn" id="saveWfNewBtn">保存为新预设</button>
+        </div>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <span>保存内容：提示词、负向提示词、尺寸、每版张数、步数、CFG、降噪、种子、采样器、调度器、文件名前缀、已启用的 LoRA 链</span>
+    </div>
+  </div>
+</div>
+
+<!-- 确认弹窗 -->
+<div class="modal" id="confirmModal" role="dialog" aria-modal="true" aria-label="确认操作">
+  <div class="modal-sheet modal-sheet-xs">
+    <div class="modal-head">
+      <div>
+        <span class="k">Confirm · 确认</span>
+        <h2 id="confirmTitle">确认操作</h2>
+      </div>
+      <button type="button" class="modal-close" id="confirmClose">关闭 ✕</button>
+    </div>
+    <div class="modal-body confirm-body">
+      <div id="confirmMsg"></div>
+      <label class="confirm-check hidden" id="confirmCheckRow"><input type="checkbox" id="confirmCheck"><span>同时删除本地文件（永久删除）</span></label>
+    </div>
+    <div class="modal-foot confirm-foot">
+      <button type="button" class="text-btn" id="confirmCancel">取消</button>
+      <button type="button" class="text-btn danger" id="confirmOk">确认删除</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status"></div>
+
+<script src="/app.js"></script>
+</body>
+</html>

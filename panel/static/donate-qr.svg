@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="360" height="360" viewBox="0 0 360 360">
+  <rect width="360" height="360" fill="#F5F3EE"/>
+  <rect x="14" y="14" width="332" height="332" fill="none" stroke="#9B8060" stroke-width="2"/>
+  <g fill="none" stroke="#191919" stroke-width="4">
+    <rect x="42" y="42" width="58" height="58"/>
+    <rect x="260" y="42" width="58" height="58"/>
+    <rect x="42" y="260" width="58" height="58"/>
+  </g>
+  <g fill="#191919">
+    <rect x="58" y="58" width="26" height="26"/>
+    <rect x="276" y="58" width="26" height="26"/>
+    <rect x="58" y="276" width="26" height="26"/>
+  </g>
+  <g fill="#9B8060" opacity=".55">
+    <rect x="130" y="52" width="10" height="10"/>
+    <rect x="152" y="52" width="10" height="10"/>
+    <rect x="196" y="52" width="10" height="10"/>
+    <rect x="130" y="86" width="10" height="10"/>
+    <rect x="174" y="86" width="10" height="10"/>
+    <rect x="218" y="86" width="10" height="10"/>
+    <rect x="270" y="268" width="12" height="12"/>
+    <rect x="302" y="268" width="12" height="12"/>
+    <rect x="270" y="300" width="12" height="12"/>
+  </g>
+  <text x="180" y="178" text-anchor="middle" font-family="Songti SC, SimSun, serif" font-size="26" fill="#191919" letter-spacing="4">收款码占位</text>
+  <text x="180" y="212" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="11.5" fill="#85817B" letter-spacing=".5">把微信收款码放到 panel/static/donate-qr.png</text>
+  <text x="180" y="232" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" fill="#85817B" letter-spacing=".5">也支持 donate-qr.jpg / .jpeg / .webp</text>
+</svg>

@@ -1,0 +1,11 @@
+# 只跟踪 panel/ 源码（.gitignore 本身需纳入版本管理才能生效）
+/*
+!/.gitignore
+!/panel/
+
+# Python 缓存
+__pycache__/
+*.pyc
+
+# 面板运行时数据库（收藏、prefs、提示词库、LoRA 自定义信息）
+/panel/data/
