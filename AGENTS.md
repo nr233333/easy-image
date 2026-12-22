@@ -24,12 +24,12 @@
 ComfyUI\.venv\Scripts\python.exe panel\server.py --open
 ```
 
-`server.py` 默认监听 `127.0.0.1:8765`，连接 ComfyUI 的 `http://127.0.0.1:8188`（常量 `COMFY_URL`）；`--port`、`--open` 为启动参数。
+`panel/server.py` 默认监听 `127.0.0.1:8765`，连接 ComfyUI 的 `http://127.0.0.1:8188`（`config.COMFY_URL`）；`--port`、`--open` 为启动参数。
 
 本项目有纯标准库的冒烟测试 `panel/test_smoke.py`（不启动 ComfyUI、不访问网络；测试临时目录建在 `temp/` 下并自动清理，不改 `panel/data/panel.db`）。修改后的验证：
 
 1. 运行 `PYTHONUTF8=1 ComfyUI/.venv/Scripts/python.exe -m unittest discover -s panel -p "test_*.py" -v`（无 venv 时用任意 Python 3.10+）。
-2. 语法检查：`python -m py_compile panel/server.py panel/test_smoke.py`；前端用 `node --check panel/static/app.js`。
+2. 语法检查：`python -m compileall -q panel`（排除 `__pycache__` 站点缓存）；前端用 `node --check panel/static/app.js`。
 3. 启动 `python panel/server.py`，逐项请求 `GET /api/state`、`/api/workflows`、`/api/models`、`/api/gallery`、`/api/status`，确认返回 `{"ok": true, ...}` 或预期结构。
 4. 涉及生成的改动：需实际启动 ComfyUI 出图检查，或至少检查工作流 JSON 可被 `parse_workflow` 解析、提交 `/prompt` 成功；不要未经用户要求运行耗显存的大任务。
 5. 手动回归关注：预设切换、LoRA 开关/权重、生成与进度/中断、刷新后的草稿恢复与任务续跑、2K/4K 放大（多轮+锐化+按钮隐藏）、参数快照与「放到创作台」、收藏、提示词库、LoRA/工作流隐藏与删除、图片对比与参数对比（含 LoRA 链）、批量收藏/下载 ZIP/删除/隐藏、深浅色、设置项。
@@ -37,21 +37,24 @@ ComfyUI\.venv\Scripts\python.exe panel\server.py --open
 
 ## 3. 文件地图
 
-- `panel/server.py`（单文件后端，按注释分区组织）：
-  - 顶部常量：路径、`COMFY_URL`、`IMAGE_EXTS`、`MODEL_EXTS`、`PROXY_ALLOW`、`STATIC_TYPES`、`SAMPLERS`、`SCHEDULERS`、`GROUP_ORDER`、`PRESET_LABELS`、`DEFAULT_LORA_NAMES/NOTES/TRIGGERS/CATEGORIES`、`LEGACY_LORA_NOTES`、`LORA_CATEGORIES`。
-  - 任务进度：`_ProgressWsClient`（原生 socket WebSocket 客户端，固定 client_id `easy-image-panel`，只监听 `progress` 事件）、`ensure_progress_client()`、`get_progress()`；`PROGRESS` 存 `prompt_id -> {value, max, ts}`，超过 200 条会裁剪旧项。
-  - ComfyUI 通信与进程管理：`comfy_request`、`comfy_json`、`submit_prompt`、`api_status`、`api_comfy_start`、`_comfy_listening_pids`、`_comfy_stop`、`api_comfy_restart`。
-  - 工作流解析与预设：`_num`、`_clamp_num`、`_link`、`_resolve_text_node`、`_find_first`、`_model_exists`、`_models_available`、`_detect_group`、`parse_workflow`、`scan_loras`、`scan_upscale_models`、`api_workflows`、`_model_group_from_name`、`_available_base_groups`、`api_models`、`_clean_lora_chain`、`api_save_preset_loras`（旧接口）、`_write_workflow`、`api_update_preset`、`api_create_preset`、`_builtin_template`。
-  - 参数快照与 PNG 元数据：`_snapshot_from_graph`、`_png_text_chunks`、`_snapshot_from_png`、`_save_pending_params`、`_normalize_output_name`、`_bind_image_params`、`_bind_pending_from_comfy`、`api_snapshot_bind`、`_resolve_snapshot`、`api_image_params`。
-  - 任务记录与恢复：`_clean_job_id`、`_job_meta_payload`、`_save_job`、`_delete_job`、`_queue_contains`、`api_active_job`、`api_job_clear`（`jobs` 表、分批计划 `meta.plan`，供页面刷新后恢复/续跑）。
-  - 生成与放大：`apply_edits`、`api_generate`、`_resolve_output_file`、`_png_dims`、`api_gallery`、`_hidden_image_set`、`api_image_delete`、`api_image_restore`、`api_images_zip`、`_annotate_upscale_levels`、`api_upscale`。
-  - SQLite 与业务接口：`_open_db`、`init_db`、`api_state`、LoRA 元数据（`api_save_lora_name/note/category/trigger`）、`api_save_favorites`、`api_save_prefs`、提示词库（`api_prompts`、`api_save_prompt`、`api_delete_prompt`）、隐藏/删除（`api_lora_delete`、`api_lora_restore`、`api_workflow_delete`、`api_workflow_restore`）。
-  - HTTP 层：`Handler`（静态文件、`/api/*` 路由、`/comfy/*` 代理）与 `main()`。
-- `panel/static/index.html`：全部 DOM 结构（创作台、画廊、各弹窗），通过 id 与 `app.js` 绑定；单页无前端路由。
-- `panel/static/app.js`：单个 IIFE（`"use strict"`），全局 `state` 对象、`$`、`fetchJson`/`postJson`、各渲染函数与事件监听，无模块化、无打包。
-- `panel/static/style.css`：全部样式，主题变量在顶部 `:root` 与 `html[data-dark]`；无构建。
-- `panel/static/donate-qr.svg`：捐赠弹窗占位图；`/donate-qr` 会优先返回同目录 `donate-qr.png/jpg/jpeg/webp`。
-- `panel/test_smoke.py`：标准库 `unittest` 冒烟测试（工作流解析/编辑、路径校验、LoRA 链、提示词库、prefs、图片压缩与隐藏、任务状态机、放大级别）；通过 `temp/` 临时目录隔离数据。
+后端已按职责拆分在 `panel/` 同目录模块中（`server.py` 以脚本运行，`sys.path[0]` 即 `panel/`，模块间用 `import config` 等普通 import）：
+
+- `panel/server.py`：入口 `main()`（解析 `--port/--open`、`db.init_db()`、`comfy.ensure_progress_client()`、启动 `ThreadingHTTPServer` 并打印启动提示）。
+- `panel/config.py`：路径与常量（`PANEL_DIR`、`ROOT`、`WORKFLOW_DIR`、`COMFY_DIR`、`MODELS_DIR`、`OUTPUT_DIR`、`INPUT_DIR`、`TEMP_DIR`、`VENV_PYTHON`、`DB_PATH`、`COMFY_URL`、`OPENER`、`MAX_REQUEST_BYTES`、`MAX_ZIP_BYTES`、`WORKFLOW_LOCK`、`JOB_TTL`、`IMAGE_EXTS`、`MODEL_EXTS`、`PROXY_ALLOW`、`STATIC_TYPES`、`SAMPLERS`、`SCHEDULERS`、`GROUP_ORDER`）。**测试会改 `config.DB_PATH/WORKFLOW_DIR/OUTPUT_DIR`**，各模块必须通过 `config.X` 动态读取这些路径，不要 `from config import DB_PATH`。
+- `panel/defaults.py`：`PRESET_LABELS`、`DEFAULT_LORA_NAMES/NOTES/TRIGGERS/CATEGORIES`、`LEGACY_LORA_NOTES`、`LORA_CATEGORIES`。
+- `panel/errors.py`：`ApiError`、`ComfyUnavailable`。
+- `panel/files.py`：安全路径与文件工具 `_model_exists`、`_workflow_path`、`_read_workflow_json`、`_write_workflow`、`_resolve_output_file`、`_png_dims`、`_normalize_output_name`。
+- `panel/comfy.py`：进度 WebSocket 客户端与状态（`_ProgressWsClient`、`PROGRESS*`、`ensure_progress_client`、`get_progress`）、`comfy_request`、`comfy_json`、`submit_prompt`、`comfy_error_message`、`api_status`、`api_comfy_start`、`_comfy_listening_pids`、`_comfy_stop`、`api_comfy_restart`。
+- `panel/db.py`：SQLite 基础（`_open_db`、`init_db`、`_hidden_lora_set`、`_hidden_workflow_set`、`_hidden_image_set`）、`api_state`、收藏/偏好（`api_save_favorites`、`api_save_prefs`）、提示词库（`_prompt_row`、`api_prompts`、`api_save_prompt`、`api_delete_prompt`）、LoRA 元数据通用实现 `_save_lora_meta` + 薄封装（`api_save_lora_name/note/category/trigger`）、`_normalize_lora_key`。
+- `panel/workflows.py`：工作流解析与编辑（`parse_workflow`、`_num/_clamp_num/_link/_resolve_text_node/_find_first/_base_model_name/_detect_group/_models_available/_clean_lora_chain/apply_edits`）、扫描与接口（`scan_loras`、`scan_upscale_models`、`_available_base_groups`、`_model_group_from_name`、`api_workflows`、`api_models`）、预设（`_preset_label`、`_num_prefix`、`api_save_preset_loras` 旧接口、`api_update_preset`、`_next_workflow_num`、`_default_sampler`、`_builtin_template`、`api_create_preset`）。
+- `panel/snapshots.py`：参数快照与 PNG 元数据（`_snapshot_from_graph`、`_png_text_chunks`、`_snapshot_from_png`、`_save_pending_params`、`_bind_image_params`、`_history_output_images`、`_bind_pending_from_comfy`、`api_snapshot_bind`、`_resolve_snapshot`、`api_image_params`、`PENDING_PARAMS_TTL`）。
+- `panel/jobs.py`：任务记录与恢复（`_clean_job_id`、`_job_meta_payload`、`_save_job`、`_delete_job`、`_queue_contains`、`api_active_job`、`api_job_clear`）。
+- `panel/generation.py`：`api_generate`、`api_upscale`。
+- `panel/gallery.py`：`_UPSCALE_NAME_RE`、`_image_upscale_level`、`_load_image_params_map`、`_annotate_upscale_levels`、`api_gallery`、`_image_names_from_body`、`api_image_delete`、`api_image_restore`、`api_images_zip`。
+- `panel/manage.py`：`_remove_lora_from_workflows`、`api_lora_delete`、`api_lora_restore`、`_clear_default_workflow_pref`、`_delete_workflow_local_files`、`api_workflow_delete`、`api_workflow_restore`。
+- `panel/handler.py`：`Handler`（静态文件、`/api/*` 路由、`/comfy/*` 代理）。
+- `panel/static/index.html` / `style.css` / `app.js`：单页前端（无模块化、无打包）；`donate-qr.svg` 为捐赠占位图。
+- `panel/test_smoke.py`：标准库 `unittest` 冒烟测试（工作流解析/编辑、模板下发、预设创建、路径校验、LoRA 元数据、提示词库、prefs、图片压缩/隐藏、任务状态机、放大级别）；通过 `temp/` 临时目录隔离数据。
 - `workflows/*_api.json`：仅版本管理两个基础示例预设（`27_krea2_基础通用`、`28_krea2_redmix3_基础通用`）；`.gitignore` 忽略 `workflows/` 下其他文件及后续新增文件。
 - `README.md`：面向使用者的安装、模型下载与使用说明；模型文件名/路径/链接以 README 为准，不要在两处复制维护模型表。
 
@@ -154,7 +157,7 @@ ComfyUI\.venv\Scripts\python.exe panel\server.py --open
 
 ## 7. 硬编码约定与已知限制（改代码前必读）
 
-- **路径**：`PANEL_DIR`、`ROOT = PANEL_DIR.parent`、`WORKFLOW_DIR = ROOT/workflows`、`COMFY_DIR = ROOT/ComfyUI`、`DB_PATH = PANEL_DIR/data/panel.db`、`TEMP_DIR = ROOT/temp`。
+- **路径**：统一定义在 `panel/config.py`（`PANEL_DIR`、`ROOT = PANEL_DIR.parent`、`WORKFLOW_DIR = ROOT/workflows`、`COMFY_DIR = ROOT/ComfyUI`、`DB_PATH = PANEL_DIR/data/panel.db`、`TEMP_DIR = ROOT/temp`）；模块内通过 `config.X` 访问，便于测试替换。
 - **内置模板模型名**（`_builtin_template`）：Krea 2 用 `krea2_turbo_fp8_scaled.safetensors` + `qwen3vl_4b_fp8_scaled.safetensors` + `qwen_image_vae.safetensors`；RedMix 3.0 用 `Krea2RedMix3.0-fp8-scaled-ComfyUI.safetensors`；Illustrious 分支用 `Illustrious-XL-v2.0.safetensors`（历史兼容，文档不涉及，示例也不提供）。分组识别依赖这些文件名中的 `krea2`/`redmix` 子串。
 - **Windows/AMD 假设**：`api_comfy_start` 要求 `VENV_PYTHON = COMFY_DIR/.venv/Scripts/python.exe`，设置 `PYTHONUTF8=1` 与 `HIP_VISIBLE_DEVICES=1`，启动 `main.py`；`_comfy_listening_pids` 调 `netstat -ano -p TCP`，`_comfy_stop` 调 `taskkill /PID ... /T /F`；`createflags` 为 Windows 专用。Linux/非 `.venv` 环境下这些功能会失败。
 - **放大模型优先项**：`scan_upscale_models` 返回 `upscale_models/*.safetensors`；`api_workflows().default_upscale_model` 与 `api_upscale` 都优先文件名含 `ultrasharpv2_lite` 的项，否则第一个；倍率从文件名 (`4x`/`x4`) 推断，无匹配按 2x，最多 2 轮。
