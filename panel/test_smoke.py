@@ -1,0 +1,264 @@
+# -*- coding: utf-8 -*-
+"""面板纯逻辑冒烟测试（纯标准库 unittest，不启动 ComfyUI、不访问网络）。
+
+运行（在仓库根目录）：
+    ComfyUI/.venv/Scripts/python.exe -m unittest discover -s panel -p "test_*.py" -v
+
+测试数据都写在 temp/ 下的临时目录，结束自动清理；不会改动 panel/data/panel.db。
+"""
+from __future__ import annotations
+
+import io
+import json
+import sqlite3
+import sys
+import tempfile
+import unittest
+import zipfile
+from pathlib import Path
+from unittest import mock
+
+PANEL_DIR = Path(__file__).resolve().parent
+ROOT = PANEL_DIR.parent
+sys.path.insert(0, str(PANEL_DIR))
+
+import server  # noqa: E402
+
+
+class TempEnvTestCase(unittest.TestCase):
+    """把 DB / workflows / output 指向 temp/ 临时目录，避免碰真实数据。"""
+
+    def setUp(self):
+        (ROOT / "temp").mkdir(exist_ok=True)
+        self._tmp = tempfile.TemporaryDirectory(dir=str(ROOT / "temp"), prefix="panel_test_")
+        self.tmp = Path(self._tmp.name)
+        self._orig = {
+            "DB_PATH": server.DB_PATH,
+            "WORKFLOW_DIR": server.WORKFLOW_DIR,
+            "OUTPUT_DIR": server.OUTPUT_DIR,
+        }
+        server.DB_PATH = self.tmp / "panel.db"
+        server.WORKFLOW_DIR = self.tmp / "workflows"
+        server.OUTPUT_DIR = self.tmp / "output"
+        server.WORKFLOW_DIR.mkdir()
+        server.OUTPUT_DIR.mkdir()
+        server.init_db()
+
+    def tearDown(self):
+        for k, v in self._orig.items():
+            setattr(server, k, v)
+        self._tmp.cleanup()
+
+    def db_scalar(self, sql, args=()):
+        conn = sqlite3.connect(str(server.DB_PATH))
+        try:
+            return conn.execute(sql, args).fetchone()[0]
+        finally:
+            conn.close()
+
+
+class WorkflowTests(TempEnvTestCase):
+    def test_sample_workflow_parse_and_apply_edits(self):
+        graph = json.loads(
+            (ROOT / "workflows" / "27_krea2_基础通用_api.json").read_text(encoding="utf-8")
+        )
+        fields = server.parse_workflow(graph)
+        self.assertIsNotNone(fields)
+        self.assertEqual(server._detect_group(graph), "Krea 2")
+        self.assertIsNone(fields["negative"])
+        self.assertEqual(fields["sampler"]["steps"], 8)
+
+        with mock.patch.object(server, "_model_exists", return_value=True):
+            server.apply_edits(
+                graph,
+                fields,
+                {
+                    "prompt": "unit test prompt",
+                    "width": 1344,
+                    "height": 768,
+                    "batch": 2,
+                    "seed": 12345,
+                    "steps": 10,
+                    "cfg": 1.5,
+                    "denoise": 0.8,
+                    "sampler_name": "euler",
+                    "scheduler": "simple",
+                    "prefix": "unit_test",
+                    "loras": [{"lora_name": "Krea2/foo.safetensors", "strength_model": 0.4}],
+                },
+            )
+        saved = server.parse_workflow(graph)
+        self.assertEqual(saved["prompt"]["text"], "unit test prompt")
+        self.assertEqual((saved["latent"]["width"], saved["latent"]["height"]), (1344, 768))
+        self.assertEqual(saved["latent"]["batch_size"], 2)
+        self.assertEqual(saved["sampler"]["seed"], 12345)
+        self.assertEqual(saved["sampler"]["steps"], 10)
+        self.assertAlmostEqual(saved["sampler"]["cfg"], 1.5)
+        self.assertAlmostEqual(saved["sampler"]["denoise"], 0.8)
+        self.assertEqual(saved["save"]["filename_prefix"], "unit_test")
+        self.assertEqual(len(saved["loras"]), 1)
+        self.assertEqual(saved["loras"][0]["lora_name"], "Krea2/foo.safetensors")
+        self.assertAlmostEqual(saved["loras"][0]["strength_model"], 0.4)
+
+    def test_apply_edits_rejects_bad_prefix_and_clamps(self):
+        graph = json.loads(
+            (ROOT / "workflows" / "28_krea2_redmix3_基础通用_api.json").read_text(encoding="utf-8")
+        )
+        self.assertEqual(server._detect_group(graph), "Krea 2 RedMix 3.0")
+        fields = server.parse_workflow(graph)
+        with self.assertRaises(server.ApiError):
+            server.apply_edits(graph, fields, {"prefix": "../escape"})
+        server.apply_edits(graph, fields, {"width": 1, "height": 99999, "cfg": 999})
+        saved = server.parse_workflow(graph)
+        self.assertEqual(saved["latent"]["width"], 64)
+        self.assertEqual(saved["latent"]["height"], 4096)
+        self.assertEqual(saved["sampler"]["cfg"], 50.0)
+
+    def test_clean_lora_chain(self):
+        with mock.patch.object(server, "_model_exists", side_effect=lambda dirs, name: name != "missing.safetensors"):
+            loras = server._clean_lora_chain([
+                {"lora_name": "Krea2/a.safetensors", "strength_model": 0.456},
+                {"lora_name": "Krea2/a.safetensors", "strength_model": 1.0},
+                {"lora_name": "Krea2/b.safetensors", "strength_model": 100},
+                {"lora_name": "  ", "strength_model": 1.0},
+            ])
+            self.assertEqual([l["lora_name"] for l in loras], ["Krea2/a.safetensors", "Krea2/b.safetensors"])
+            self.assertAlmostEqual(loras[0]["strength_model"], 0.456)
+            self.assertEqual(loras[1]["strength_model"], 10.0)
+            with self.assertRaises(server.ApiError):
+                server._clean_lora_chain([{"lora_name": "missing.safetensors", "strength_model": 1}])
+
+    def test_path_validation(self):
+        self.assertEqual(server._normalize_output_name("sub/a.png"), "sub/a.png")
+        for bad in ("", "../a.png", "..\\a.png", "/a.png", "C:/a.png", "a.txt", "a/b/../c.png"):
+            self.assertIsNone(server._normalize_output_name(bad), bad)
+        self.assertFalse(server._model_exists(("loras",), "../secret.safetensors"))
+        self.assertFalse(server._model_exists(("loras",), "/abs.safetensors"))
+        with self.assertRaises(server.ApiError):
+            server._workflow_path("../01_api.json")
+
+
+class StorageTests(TempEnvTestCase):
+    def test_prompt_crud(self):
+        res = server.api_save_prompt({"title": "标题", "prompt": "正向", "negative": "负向"})
+        pid = res["item"]["id"]
+        self.assertGreater(pid, 0)
+        items = server.api_prompts()["items"]
+        self.assertEqual(len(items), 1)
+        self.assertEqual(items[0]["prompt"], "正向")
+        res = server.api_save_prompt({"id": pid, "title": "改", "prompt": "正向2", "negative": ""})
+        self.assertEqual(res["item"]["title"], "改")
+        self.assertEqual(len(server.api_prompts()["items"]), 1)
+        server.api_delete_prompt({"id": pid})
+        self.assertEqual(server.api_prompts()["items"], [])
+        with self.assertRaises(server.ApiError):
+            server.api_save_prompt({"title": "", "prompt": "", "negative": ""})
+
+    def test_prefs_and_state(self):
+        server.api_save_prefs({"prefs": {"theme": "dark", "bad": "x" * 400}})
+        state = server.api_state()
+        self.assertEqual(state["prefs"].get("theme"), "dark")
+        self.assertNotIn("bad", state["prefs"])
+
+    def test_images_zip_and_delete(self):
+        (server.OUTPUT_DIR / "a.png").write_bytes(b"png-a")
+        (server.OUTPUT_DIR / "b.png").write_bytes(b"png-b")
+        filename, data = server.api_images_zip({"names": ["a.png", "b.png", "../bad.png"]})
+        self.assertTrue(filename.startswith("EasyImage_"))
+        with zipfile.ZipFile(io.BytesIO(data)) as zf:
+            self.assertEqual(sorted(zf.namelist()), ["a.png", "b.png"])
+            self.assertEqual(zf.read("a.png"), b"png-a")
+
+        server.api_image_delete({"names": ["a.png"], "delete_file": False})
+        gallery = server.api_gallery()
+        self.assertEqual([x["name"] for x in gallery["items"]], ["b.png"])
+        self.assertEqual([x["name"] for x in gallery["hidden"]], ["a.png"])
+        server.api_image_restore({"names": ["a.png"]})
+        self.assertEqual(len(server.api_gallery()["items"]), 2)
+
+        server.api_image_delete({"names": ["a.png"], "delete_file": True})
+        self.assertFalse((server.OUTPUT_DIR / "a.png").exists())
+        self.assertEqual(len(server.api_gallery()["items"]), 1)
+
+
+class JobTests(TempEnvTestCase):
+    def _save(self, job_id, prompt_id, split=None, count=None, index=None):
+        meta = {}
+        if split:
+            meta = {
+                "split": {"index": index, "count": count},
+                "plan": {
+                    "file": "27_krea2_基础通用_api.json",
+                    "group": None,
+                    "edits": {"prompt": "p", "seed": 1},
+                    "total": 8,
+                    "count": count,
+                    "batchId": job_id,
+                },
+            }
+        body = {"id": job_id}
+        body.update({k: v for k, v in meta.items()})
+        return server._save_job(body, prompt_id, "generate", 8)
+
+    def test_unknown_keeps_job(self):
+        self._save("batch-1", "p-1", split=True, count=2, index=1)
+        with mock.patch.object(server, "comfy_json", side_effect=OSError("offline")):
+            res = server.api_active_job()
+        self.assertEqual(res["state"], "unknown")
+        self.assertEqual(res["job"]["id"], "batch-1")
+        self.assertEqual(self.db_scalar("SELECT COUNT(*) FROM jobs"), 1)
+
+    def test_step_done_running_done_finished_lost(self):
+        self._save("batch-1", "p-1", split=True, count=2, index=1)
+
+        def reachable(method, path, timeout=15.0):
+            if path.startswith("/history/"):
+                return {}
+            return {"queue_running": [], "queue_pending": []}
+
+        with mock.patch.object(server, "comfy_json", side_effect=reachable):
+            res = server.api_active_job()
+        self.assertEqual(res["state"], "step_done")
+        self.assertEqual(self.db_scalar("SELECT COUNT(*) FROM jobs"), 1)
+
+        self._save("batch-1", "p-2", split=True, count=2, index=2)
+        with mock.patch.object(server, "comfy_json", side_effect=reachable):
+            res = server.api_active_job()
+        self.assertEqual(res["state"], "finished")
+        self.assertEqual(self.db_scalar("SELECT COUNT(*) FROM jobs"), 0)
+
+        self._save("job-run", "p-run")
+
+        def running(method, path, timeout=15.0):
+            if path.startswith("/history/"):
+                return {}
+            return {"queue_running": [[1, "p-run", {}, {}, []]], "queue_pending": []}
+
+        with mock.patch.object(server, "comfy_json", side_effect=running):
+            res = server.api_active_job()
+        self.assertEqual(res["state"], "running")
+
+        def done(method, path, timeout=15.0):
+            if path.startswith("/history/"):
+                return {"p-run": {"status": {"completed": True}}}
+            return {}
+
+        with mock.patch.object(server, "comfy_json", side_effect=done):
+            res = server.api_active_job()
+        self.assertEqual(res["state"], "done")
+        self.assertIn("record", res)
+
+        self._save("job-lost", "p-lost")
+        with mock.patch.object(server, "comfy_json", side_effect=reachable):
+            res = server.api_active_job()
+        self.assertEqual(res["state"], "lost")
+        self.assertEqual(self.db_scalar("SELECT COUNT(*) FROM jobs WHERE id = ?", ("job-lost",)), 0)
+
+    def test_upscale_level(self):
+        self.assertEqual(server._image_upscale_level({"kind": "upscale", "long_edge": 3840}), 4)
+        self.assertEqual(server._image_upscale_level({"kind": "upscale", "width": 2560, "height": 1440}), 2)
+        self.assertEqual(server._image_upscale_level({"kind": "generate"}), 0)
+
+
+if __name__ == "__main__":
+    unittest.main()

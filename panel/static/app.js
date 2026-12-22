@@ -3707,7 +3707,7 @@
       timers: [],
       split: split,
       onDone: null,
-      t0: (Number(jobRec.created_at) || Date.now() / 1000) * 1000,
+      t0: (Number(jobRec.updated_at || jobRec.created_at) || Date.now() / 1000) * 1000,
       stepValue: null, stepMax: 0, stepTs: null, warnKind: null, interrupting: false,
       stepLimit: stepLimitSec(), imageLimit: imageLimitSec()
     };
@@ -3718,16 +3718,30 @@
     return job;
   }
   function resumeActiveJob(){
+    /* 查询期间先占住 busy，避免用户在结果返回前又点「开始生成」提交重复任务 */
+    state.busy = true;
+    $("genBtn").disabled = true;
     return fetchJson("/api/active_job").then(function(data){
       var rec = data && data.job;
-      if(!rec) return;
+      if(!rec){
+        finishJobUi();
+        return;
+      }
       var st = data.state;
+      if(st === "unknown"){
+        finishJobUi();
+        toast("暂时无法连接 ComfyUI，未能确认上次任务；可待 ComfyUI 在线后刷新页面重试");
+        refreshStatus();
+        return;
+      }
       if(st === "lost"){
+        finishJobUi();
         toast("上次的任务已中断或丢失");
         refreshStatus();
         return;
       }
       if(st === "finished"){
+        finishJobUi();
         if(state.prefs.lock_seed !== "1"){
           $("seedIn").value = Math.floor(Math.random() * 2147483647);
           saveDraft();
@@ -3746,6 +3760,7 @@
           submitSplitStep(plan, nextIndex);
         } else {
           clearServerJob(rec.id);
+          finishJobUi();
         }
         return;
       }
@@ -3767,9 +3782,13 @@
         state.busy = true;
         $("genBtn").disabled = true;
         handleJobDone(doneJob, data.record);
+        return;
       }
+      finishJobUi();
     }).catch(function(err){
+      finishJobUi();
       console.warn("查询未完成任务失败", err);
+      toast("查询未完成任务失败：" + (err.message || "未知错误"));
     });
   }
 

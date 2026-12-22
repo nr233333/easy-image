@@ -26,13 +26,14 @@ ComfyUI\.venv\Scripts\python.exe panel\server.py --open
 
 `server.py` 默认监听 `127.0.0.1:8765`，连接 ComfyUI 的 `http://127.0.0.1:8188`（常量 `COMFY_URL`）；`--port`、`--open` 为启动参数。
 
-本项目**没有自动化测试**。修改后的最低验证：
+本项目有纯标准库的冒烟测试 `panel/test_smoke.py`（不启动 ComfyUI、不访问网络；测试临时目录建在 `temp/` 下并自动清理，不改 `panel/data/panel.db`）。修改后的验证：
 
-1. 语法检查：`python -m py_compile panel/server.py`；前端可用 `node --check panel/static/app.js`。
-2. 启动 `python panel/server.py`，逐项请求 `GET /api/state`、`/api/workflows`、`/api/models`、`/api/gallery`、`/api/status`，确认返回 `{"ok": true, ...}` 或预期结构。
-3. 涉及生成的改动：需实际启动 ComfyUI 出图检查，或至少检查工作流 JSON 可被 `parse_workflow` 解析、提交 `/prompt` 成功；不要未经用户要求运行耗显存的大任务。
-4. 手动回归关注：预设切换、LoRA 开关/权重、生成与进度/中断、2K/4K 放大、参数快照与「放到创作台」、收藏、提示词库、LoRA/工作流隐藏与删除、图片对比与参数对比、批量删除/隐藏、深浅色、设置项。
-5. 不要为了让检查通过而删除校验逻辑或降低错误处理标准。
+1. 运行 `PYTHONUTF8=1 ComfyUI/.venv/Scripts/python.exe -m unittest discover -s panel -p "test_*.py" -v`（无 venv 时用任意 Python 3.10+）。
+2. 语法检查：`python -m py_compile panel/server.py panel/test_smoke.py`；前端用 `node --check panel/static/app.js`。
+3. 启动 `python panel/server.py`，逐项请求 `GET /api/state`、`/api/workflows`、`/api/models`、`/api/gallery`、`/api/status`，确认返回 `{"ok": true, ...}` 或预期结构。
+4. 涉及生成的改动：需实际启动 ComfyUI 出图检查，或至少检查工作流 JSON 可被 `parse_workflow` 解析、提交 `/prompt` 成功；不要未经用户要求运行耗显存的大任务。
+5. 手动回归关注：预设切换、LoRA 开关/权重、生成与进度/中断、刷新后的草稿恢复与任务续跑、2K/4K 放大（多轮+锐化+按钮隐藏）、参数快照与「放到创作台」、收藏、提示词库、LoRA/工作流隐藏与删除、图片对比与参数对比（含 LoRA 链）、批量收藏/下载 ZIP/删除/隐藏、深浅色、设置项。
+6. 不要为了让检查通过而删除校验逻辑或降低错误处理标准。
 
 ## 3. 文件地图
 
@@ -42,13 +43,15 @@ ComfyUI\.venv\Scripts\python.exe panel\server.py --open
   - ComfyUI 通信与进程管理：`comfy_request`、`comfy_json`、`submit_prompt`、`api_status`、`api_comfy_start`、`_comfy_listening_pids`、`_comfy_stop`、`api_comfy_restart`。
   - 工作流解析与预设：`_num`、`_clamp_num`、`_link`、`_resolve_text_node`、`_find_first`、`_model_exists`、`_models_available`、`_detect_group`、`parse_workflow`、`scan_loras`、`scan_upscale_models`、`api_workflows`、`_model_group_from_name`、`_available_base_groups`、`api_models`、`_clean_lora_chain`、`api_save_preset_loras`（旧接口）、`_write_workflow`、`api_update_preset`、`api_create_preset`、`_builtin_template`。
   - 参数快照与 PNG 元数据：`_snapshot_from_graph`、`_png_text_chunks`、`_snapshot_from_png`、`_save_pending_params`、`_normalize_output_name`、`_bind_image_params`、`_bind_pending_from_comfy`、`api_snapshot_bind`、`_resolve_snapshot`、`api_image_params`。
-  - 生成与放大：`apply_edits`、`api_generate`、`_resolve_output_file`、`_png_dims`、`api_gallery`、`_hidden_image_set`、`_annotate_upscale_levels`、`api_image_delete`、`api_image_restore`、`api_upscale`。
+  - 任务记录与恢复：`_clean_job_id`、`_job_meta_payload`、`_save_job`、`_delete_job`、`_queue_contains`、`api_active_job`、`api_job_clear`（`jobs` 表、分批计划 `meta.plan`，供页面刷新后恢复/续跑）。
+  - 生成与放大：`apply_edits`、`api_generate`、`_resolve_output_file`、`_png_dims`、`api_gallery`、`_hidden_image_set`、`api_image_delete`、`api_image_restore`、`api_images_zip`、`_annotate_upscale_levels`、`api_upscale`。
   - SQLite 与业务接口：`_open_db`、`init_db`、`api_state`、LoRA 元数据（`api_save_lora_name/note/category/trigger`）、`api_save_favorites`、`api_save_prefs`、提示词库（`api_prompts`、`api_save_prompt`、`api_delete_prompt`）、隐藏/删除（`api_lora_delete`、`api_lora_restore`、`api_workflow_delete`、`api_workflow_restore`）。
   - HTTP 层：`Handler`（静态文件、`/api/*` 路由、`/comfy/*` 代理）与 `main()`。
 - `panel/static/index.html`：全部 DOM 结构（创作台、画廊、各弹窗），通过 id 与 `app.js` 绑定；单页无前端路由。
 - `panel/static/app.js`：单个 IIFE（`"use strict"`），全局 `state` 对象、`$`、`fetchJson`/`postJson`、各渲染函数与事件监听，无模块化、无打包。
 - `panel/static/style.css`：全部样式，主题变量在顶部 `:root` 与 `html[data-dark]`；无构建。
 - `panel/static/donate-qr.svg`：捐赠弹窗占位图；`/donate-qr` 会优先返回同目录 `donate-qr.png/jpg/jpeg/webp`。
+- `panel/test_smoke.py`：标准库 `unittest` 冒烟测试（工作流解析/编辑、路径校验、LoRA 链、提示词库、prefs、图片压缩与隐藏、任务状态机、放大级别）；通过 `temp/` 临时目录隔离数据。
 - `workflows/*_api.json`：仅版本管理两个基础示例预设（`27_krea2_基础通用`、`28_krea2_redmix3_基础通用`）；`.gitignore` 忽略 `workflows/` 下其他文件及后续新增文件。
 - `README.md`：面向使用者的安装、模型下载与使用说明；模型文件名/路径/链接以 README 为准，不要在两处复制维护模型表。
 
@@ -74,11 +77,12 @@ ComfyUI\.venv\Scripts\python.exe panel\server.py --open
 2. `api_generate` 读取/构造图 → `parse_workflow` → `apply_edits` → `submit_prompt` 提交到 ComfyUI `/prompt`（失败返回 502 或 ComfyUI 错误信息）；成功后 `_snapshot_from_graph` 生成参数快照写入 `pending_params`。
 3. 前端 `waitForJob` 每秒左右轮询 `/comfy/history/<prompt_id>`（代理）和 `/api/progress?prompt_id=`；`handleJobDone` 解析 `outputs.*.images`，调用 `POST /api/snapshot_bind` 把 `pending_params` 绑定到 `image_params` 表（key 为输出相对路径，如 `xxx.png` 或 `sub/xxx.png`）。
 4. 兜底：`/api/gallery` 与 `/api/image_params` 会调用 `_bind_pending_from_comfy()` 从 ComfyUI history 认领已完成任务的输出图片。
-5. 前端 `每图一进程`（prefs `restart_each=1`）：`startSplitGenerate` 按 `edits.batch` 拆成逐张串行，每张先 `POST /api/comfy/restart`（杀 8188 端口进程 → 重启），再提交 `batch=1`、`seed=base+index`；跨刷新不保留。
+5. 前端 `每图一进程`（prefs `restart_each=1`）：`startSplitGenerate` 按 `edits.batch` 拆成逐张串行，每张先 `POST /api/comfy/restart`（杀 8188 端口进程 → 重启），再提交 `batch=1`、`seed=base+index`。每次提交在请求体 `job` 中带 `id`（批次 ID）、`split{index,count}`、`plan{file,group,edits,total,count,batchId}`，后端 `_save_job` 写入 `jobs` 表。
+6. 刷新/重开页面：`resumeActiveJob()` 先占住 `busy` 并查 `GET /api/active_job`；返回 `running` 恢复轮询，`done` 重放完成处理，`step_done` 继续下一张，`finished`/`lost` 结束批次，`unknown`（ComfyUI 连不上）不删任务记录、提示稍后刷新。后端判定 `lost`/`finished`/`step_done` 前要求 history 与 queue 两次请求都成功，避免临时断线误删任务。
 
 ### 放大
 
-`api_upscale`: 源图必须在 `ComfyUI/output`（`_resolve_output_file` 防路径穿越），读 PNG 尺寸（仅 PNG 支持），将源图复制到 `ComfyUI/input/panel_src_<ts>_<hex>.<ext>`，提交固定 5 节点图（`LoadImage`→`UpscaleModelLoader`→`ImageUpscaleWithModel`→`ImageScale`→`SaveImage`，长边 `long_edge` 默认 2560，2K=2560/4K=3840，按 8 对齐），保存 `kind:"upscale"` 快照（含 `source`）。`_resolve_snapshot(rel, depth)` 递归附带原图快照（最多 3 层）；`api_gallery` 用 `image_params`/文件名规则 `_(2k|4k)_upscaled` 计算 `upscale_max`（0/2/4），前端据此隐藏已完成的放大按钮。
+`api_upscale`: 源图必须在 `ComfyUI/output`（`_resolve_output_file` 防路径穿越），读 PNG 尺寸（仅 PNG 支持），将源图复制到 `ComfyUI/input/panel_src_<ts>_<hex>.<ext>`。默认模型优先文件名含 `ultrasharpv2_lite` 者，否则取第一个；从模型文件名匹配倍率（`4x`/`x4` 等，无匹配按 2x），按目标长边（默认 2560，2K=2560/4K=3840，按 8 对齐）最多做 2 轮 `UpscaleModelLoader`→`ImageUpscaleWithModel`，再 `ImageScale`（lanczos）到目标尺寸、`ImageSharpen`（radius=1, sigma=0.5, alpha=0.25）后 `SaveImage`。保存 `kind:"upscale"` 快照（含 `source/model/width/height/long_edge/prefix/passes/sharpen`）并写 `jobs`。`_resolve_snapshot(rel, depth)` 递归附带原图快照（最多 3 层）；`api_gallery` 用 `image_params`/文件名规则 `_(2k|4k)_upscaled` 计算 `upscale_max`（0/2/4），前端据此隐藏已完成的放大按钮与拦截重复放大。
 
 ### 作品隐藏/删除
 
@@ -86,7 +90,7 @@ ComfyUI\.venv\Scripts\python.exe panel\server.py --open
 
 ### 前端状态
 
-`app.js` 内 `var state = {...}` 是唯一可变状态；`presets`、`presetFile`、`modelGroup`、`tempPreset`、`loras`（表单 LoRA）、`gallery`/`galleryMap`、`hiddenImages`、`hiddenWorkflows`、`favorites`（Set）、`prefs`、LoRA 元数据四表、`busy`/`activeJob`、`comfyOnline` 等。`prefs` 存在 `prefs` 表，前端键：`theme`、`preset`、`default_model`、`default_workflow:<group>`、`lock_seed`、`restart_each`、`step_limit`、`image_limit`（值都是字符串；`"1"` 表示开启）。`localStorage` 仅作缓存/离线回退（键 `panel_favorites_v1`、`panel_preset_v1`、`easyforme_theme`）。所有动态 HTML 都通过 `esc()` 转义或用 `textContent`；新增渲染代码必须继续这样做。
+`app.js` 内 `var state = {...}` 是唯一可变状态；`presets`、`presetFile`、`modelGroup`、`tempPreset`、`loras`（表单 LoRA）、`gallery`/`galleryMap`、`hiddenImages`、`hiddenWorkflows`、`favorites`（Set）、`prefs`、LoRA 元数据四表、`busy`/`activeJob`、`comfyOnline` 等；多选状态由闭包 `pickMode`（`compare`/`delete`/`fav`/`download`）与 `pickSel` 管理。`prefs` 存在 `prefs` 表，前端键：`theme`、`preset`、`default_model`、`default_workflow:<group>`、`lock_seed`、`restart_each`、`step_limit`、`image_limit`（值都是字符串；`"1"` 表示开启）。`localStorage` 作缓存/草稿（键 `panel_favorites_v1`、`panel_preset_v1`、`easyforme_theme`、`panel_studio_draft_v1`）：创作台编辑 250ms 防抖写草稿，`pagehide`/`beforeunload` 同步落盘；`restoreDraft` 在 `loadPresets` 中恢复并优先于默认底模/默认工作流。所有动态 HTML 都通过 `esc()` 转义或用 `textContent`；新增渲染代码必须继续这样做。
 
 ## 5. HTTP API 一览
 
@@ -105,6 +109,7 @@ ComfyUI\.venv\Scripts\python.exe panel\server.py --open
 | GET | `/api/prompts` | — | 提示词库 |
 | GET | `/api/image_params` | `?path=` | 单图参数快照（含递归 `source`；无快照时回退 PNG tEXt/zTXt 的 `prompt` 元数据） |
 | GET | `/api/image` | `?path=&download=1` | 返回 `ComfyUI/output` 中的图片（防路径穿越） |
+| GET | `/api/active_job` | — | 查询最近任务（`jobs` 表最新一条）：`state` 为 `none/unknown/running/step_done/finished/done/lost`；`unknown` 表示 ComfyUI 不可达，此时不删除任务记录 |
 | POST | `/api/favorites` | `{favorites:[names]}` | 全量替换收藏 |
 | POST | `/api/prefs` | `{prefs:{k:v}}` | upsert 字符串偏好（key≤60、value≤300） |
 | POST | `/api/preset_update` | `{file, edits}` | 校验、应用 edits 并写回 `workflows/*_api.json`，返回最新 `fields` |
@@ -117,11 +122,13 @@ ComfyUI\.venv\Scripts\python.exe panel\server.py --open
 | POST | `/api/workflow_restore` | `{file}` | 取消隐藏 |
 | POST | `/api/image_delete` | `{names:[...], delete_file}` | 隐藏或永久删除输出图片（同时清理参数/收藏记录） |
 | POST | `/api/image_restore` | `{names:[...]}` | 恢复被隐藏的图片 |
+| POST | `/api/images_zip` | `{names:[...]}` | 把最多 500 个输出图片打包为 `EasyImage_YYYYmmdd_HHMMSS.zip` 返回（内存打包、ZIP_STORED） |
 | POST | `/api/prompt_save` | `{id?, title, prompt, negative}` | 新增/更新提示词（prompt 必填，上限 20000/4000/80，最多 500 条） |
 | POST | `/api/prompt_delete` | `{id}` | 删除提示词 |
 | POST | `/api/snapshot_bind` | `{prompt_id, images}` | 把 `pending_params` 绑定到 `image_params` |
-| POST | `/api/generate` | `{file?, group?, edits, client_id?}` | 提交生成（`client_id` 当前未使用，服务端固定 `PROGRESS_CLIENT_ID`） |
-| POST | `/api/upscale` | `{filename, long_edge, model?, client_id?}` | 提交放大任务 |
+| POST | `/api/generate` | `{file?, group?, edits, client_id?, job?}` | 提交生成（`client_id` 当前未使用，服务端固定 `PROGRESS_CLIENT_ID`）；成功后保存快照并 `_save_job(body.job, prompt_id, "generate", total)`，返回 `{prompt_id, job_id, number}`；`job` 含 `id/split/plan` 供批量恢复 |
+| POST | `/api/upscale` | `{filename, long_edge, model?, client_id?}` | 提交放大任务（多轮按模型倍率 + ImageSharpen），记录 `kind:"upscale"` 快照与 `jobs`，返回 `{prompt_id, job_id, width, height, model, prefix, passes, sharpen}` |
+| POST | `/api/job_clear` | `{id}` | 删除指定任务记录（前端完成/失败/中断后调用） |
 | POST | `/api/comfy/start` | — | 启动 ComfyUI（要求 `VENV_PYTHON` 存在，轮询 180s） |
 | POST | `/api/comfy/restart` | — | 停止 8188 监听进程后重新启动 |
 | ANY | `/comfy/*` | — | 代理到 `COMFY_URL`（仅允许 `PROXY_ALLOW` 首段，拒绝 `..`；`POST /comfy/interrupt` 被前端用于中断） |
@@ -138,6 +145,7 @@ ComfyUI\.venv\Scripts\python.exe panel\server.py --open
 | `prompts` | `id AUTOINCREMENT, title, prompt, negative, created_at, updated_at` | 提示词库 |
 | `pending_params` | `prompt_id PK, params JSON, created_at` | 已提交未认领的参数快照（TTL 24h，惰性清理） |
 | `image_params` | `name PK, params JSON, created_at` | 输出图片参数快照 |
+| `jobs` | `id PK, prompt_id, kind, total, meta JSON, created_at, updated_at` | 最近生成/放大任务与批量续跑计划；保存时清理 24h 前记录 |
 | `hidden_loras` | `name PK, hidden_at` | 被隐藏（不删文件）的 LoRA |
 | `hidden_workflows` | `file PK, hidden_at` | 被隐藏的工作流文件名 |
 | `hidden_images` | `name PK, hidden_at` | 被隐藏的输出图片路径 |
@@ -149,7 +157,8 @@ ComfyUI\.venv\Scripts\python.exe panel\server.py --open
 - **路径**：`PANEL_DIR`、`ROOT = PANEL_DIR.parent`、`WORKFLOW_DIR = ROOT/workflows`、`COMFY_DIR = ROOT/ComfyUI`、`DB_PATH = PANEL_DIR/data/panel.db`、`TEMP_DIR = ROOT/temp`。
 - **内置模板模型名**（`_builtin_template`）：Krea 2 用 `krea2_turbo_fp8_scaled.safetensors` + `qwen3vl_4b_fp8_scaled.safetensors` + `qwen_image_vae.safetensors`；RedMix 3.0 用 `Krea2RedMix3.0-fp8-scaled-ComfyUI.safetensors`；Illustrious 分支用 `Illustrious-XL-v2.0.safetensors`（历史兼容，文档不涉及，示例也不提供）。分组识别依赖这些文件名中的 `krea2`/`redmix` 子串。
 - **Windows/AMD 假设**：`api_comfy_start` 要求 `VENV_PYTHON = COMFY_DIR/.venv/Scripts/python.exe`，设置 `PYTHONUTF8=1` 与 `HIP_VISIBLE_DEVICES=1`，启动 `main.py`；`_comfy_listening_pids` 调 `netstat -ano -p TCP`，`_comfy_stop` 调 `taskkill /PID ... /T /F`；`createflags` 为 Windows 专用。Linux/非 `.venv` 环境下这些功能会失败。
-- **默认 LoRA 优先项**：`scan_upscale_models` 返回 `upscale_models/*.safetensors`；`api_workflows().default_upscale_model` 优先文件名含 `animesharp` 的项，否则第一个。
+- **放大模型优先项**：`scan_upscale_models` 返回 `upscale_models/*.safetensors`；`api_workflows().default_upscale_model` 与 `api_upscale` 都优先文件名含 `ultrasharpv2_lite` 的项，否则第一个；倍率从文件名 (`4x`/`x4`) 推断，无匹配按 2x，最多 2 轮。
+- **任务恢复判定**：`api_active_job` 只有 history 与 queue 两次请求都成功时才返回 `step_done`/`finished`/`lost` 并删除记录；任一失败返回 `unknown` 保留记录。前端 `resumeActiveJob` 开始时先置 `state.busy=true` 禁用生成按钮，避免恢复查询期间重复提交。
 - **前端兼容性**：`index.html` 只加载 `/app.js` 与 `/style.css`；`_dispatch` 对静态路径是白名单，加文件/拆模块需同步修改 `Handler._dispatch`。`server.py` 的 `PANEL_DIR/static` 之外不暴露文件。
 - **安全校验**：所有来自请求的文件名/路径都经过 `_normalize_output_name`、`_resolve_output_file`、`_workflow_path`、`_model_exists` 等，修改时不要绕过这些校验（禁止绝对路径、`..`、盘符、越界）。
 - **服务只监听 127.0.0.1**；不要改为对外网卡，除非用户明确要求并评估风险。

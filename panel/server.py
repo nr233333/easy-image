@@ -1411,24 +1411,31 @@ def api_active_job():
         "updated_at": updated_at,
     }
     rec = None
+    history_ok = False
     try:
         hist = comfy_json("GET", "/history/" + urllib.parse.quote(prompt_id, safe=""), timeout=1.5)
         if isinstance(hist, dict):
+            history_ok = True
             rec = hist.get(prompt_id)
     except Exception:
         rec = None
     if isinstance(rec, dict):
         return {"ok": True, "job": job, "state": "done", "record": rec}
     running = queued = False
+    queue_ok = False
     try:
         q = comfy_json("GET", "/queue", timeout=1.5)
         if isinstance(q, dict):
+            queue_ok = True
             running = _queue_contains(q, "queue_running", prompt_id)
             queued = _queue_contains(q, "queue_pending", prompt_id)
     except Exception:
         pass
     if running or queued:
         return {"ok": True, "job": job, "state": "running", "queue": "running" if running else "pending"}
+    if not (history_ok and queue_ok):
+        # ComfyUI 暂时连不上时不下结论、不删记录，等刷新后重试恢复
+        return {"ok": True, "job": job, "state": "unknown"}
     split = meta.get("split") if isinstance(meta.get("split"), dict) else None
     plan = meta.get("plan") if isinstance(meta.get("plan"), dict) else None
     if split and plan:
