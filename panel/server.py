@@ -462,11 +462,14 @@ def _comfy_listening_pids():
     port = urllib.parse.urlsplit(COMFY_URL).port or 80
     pids = set()
     try:
-        out = subprocess.run(
+        # 不按 text=True 解码：中文系统 netstat 输出是 GBK，而面板进程带 PYTHONUTF8=1
+        # 会按 UTF-8 解码失败导致 stdout 为 None；这里按字节读取后忽略无法解码的字符
+        raw = subprocess.run(
             ["netstat", "-ano", "-p", "TCP"],
-            capture_output=True, text=True, timeout=10,
+            capture_output=True, timeout=10,
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         ).stdout
+        out = (raw or b"").decode("utf-8", "ignore")
     except Exception:
         return pids
     for line in out.splitlines():
@@ -1717,10 +1720,31 @@ def api_upscale(body):
     graph = {
         "1": {"class_type": "LoadImage", "inputs": {"image": input_name}},
         "2": {"class_type": "UpscaleModelLoader", "inputs": {"model_name": model}},
-        "3": {"class_type": "ImageUpscaleWithModel", "inputs": {"upscale_model": ["2", 0], "image": ["1", 0]}},
-        "4": {"class_type": "ImageScale", "inputs": {"image": ["3", 0], "upscale_method": "lanczos", "width": tw, "height": th, "crop": "disabled"}},
-        "5": {"class_type": "SaveImage", "inputs": {"images": ["4", 0], "filename_prefix": prefix}},
     }
+    factor_match = re.search(r"(?i)(\d+(?:\.\d+)?)\s*x", model) or re.search(r"(?i)x\s*(\d+(?:\.\d+)?)", model)
+    factor = float(factor_match.group(1)) if factor_match else 2.0
+    if factor <= 1.0:
+        factor = 2.0
+    target_long = max(tw, th)
+    cur_w, cur_h = w, h
+    prev_id = "1"
+    next_id = 3
+    passes = 0
+    while passes < 2 and (passes == 0 or max(cur_w, cur_h) < target_long):
+        nid = str(next_id)
+        graph[nid] = {"class_type": "ImageUpscaleWithModel", "inputs": {"upscale_model": ["2", 0], "image": [prev_id, 0]}}
+        prev_id = nid
+        next_id += 1
+        cur_w = max(8, int(round(cur_w * factor)))
+        cur_h = max(8, int(round(cur_h * factor)))
+        passes += 1
+    scale_id = str(next_id)
+    next_id += 1
+    graph[scale_id] = {"class_type": "ImageScale", "inputs": {"image": [prev_id, 0], "upscale_method": "lanczos", "width": tw, "height": th, "crop": "disabled"}}
+    sharp_id = str(next_id)
+    next_id += 1
+    graph[sharp_id] = {"class_type": "ImageSharpen", "inputs": {"image": [scale_id, 0], "sharpen_radius": 1, "sigma": 0.5, "alpha": 0.25}}
+    graph[str(next_id)] = {"class_type": "SaveImage", "inputs": {"images": [sharp_id, 0], "filename_prefix": prefix}}
     ensure_progress_client()
     status, data = submit_prompt(graph, PROGRESS_CLIENT_ID)
     if status == 200 and data.get("prompt_id"):
@@ -1732,8 +1756,10 @@ def api_upscale(body):
             "height": th,
             "long_edge": long_edge,
             "prefix": prefix,
+            "passes": passes,
+            "sharpen": {"radius": 1, "sigma": 0.5, "alpha": 0.25},
         })
-        return {"ok": True, "prompt_id": data["prompt_id"], "width": tw, "height": th, "model": model, "prefix": prefix}
+        return {"ok": True, "prompt_id": data["prompt_id"], "width": tw, "height": th, "model": model, "prefix": prefix, "passes": passes, "sharpen": 0.25}
     raise ApiError(status if 400 <= status < 600 else 400, comfy_error_message(data))
 
 

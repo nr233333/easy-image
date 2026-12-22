@@ -1,7 +1,15 @@
-# 只跟踪 panel/ 源码（.gitignore 本身需纳入版本管理才能生效）
+# 只跟踪 panel/ 源码、文档与示例工作流（.gitignore 本身需纳入版本管理才能生效）
 /*
 !/.gitignore
+!/README.md
+!/AGENTS.md
+!/启动EI面板.bat
 !/panel/
+!/workflows/
+# 仅保留两个通用基础预设，其余及后续新增工作流均忽略
+/workflows/*
+!/workflows/27_krea2_基础通用_api.json
+!/workflows/28_krea2_redmix3_基础通用_api.json
 
 # Python 缓存
 __pycache__/
