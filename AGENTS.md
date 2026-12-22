@@ -66,10 +66,10 @@ ComfyUI\.venv\Scripts\python.exe panel\server.py --open
 - `parse_workflow(graph)` 只接受 API 格式（节点 id 为键）文生图工作流：必须有 `KSampler`、可解析到 `CLIPTextEncode` 的 positive、`EmptyLatentImage`、`SaveImage`；模型链上的 `LoraLoader`/`LoraLoaderModelOnly` 会按顺序收集并反转；负向若解析到独立 `CLIPTextEncode` 则返回 `{node,text}`，否则为 `None`（Krea 2 用 `ConditioningZeroOut` 复用正向）。
 - `_models_available(graph)` 检查 `UNETLoader`/`UnetLoaderGGUF`/`CheckpointLoaderSimple`/`CLIPLoader`/`VAELoader`/`LoraLoader*`/`UpscaleModelLoader` 引用的文件都在 `ComfyUI/models/<对应子目录>` 下；缺失则 `api_workflows()` **直接跳过**该预设（用户看不到）。示例预设依赖这一点。
 - `_detect_group(graph)`：`UNETLoader` 的 `unet_name` 含 `redmix` → `Krea 2 RedMix 3.0`，含 `krea2` → `Krea 2`，`CheckpointLoaderSimple` → `Illustrious`，否则 `其他`。`_available_base_groups()` 扫描 `models/{diffusion_models,checkpoints,unet}` 的文件名，用 `_model_group_from_name` 做同样的子串判定，供左侧底模列表使用。
-- `api_workflows()` 返回 `items`（含 `fields`，按 `GROUP_ORDER` 分组、同组按文件名数字前缀倒序）、`hidden_workflows`、`loras`（posix 相对路径）、`samplers`、`schedulers`、`upscale_models`、`default_upscale_model`、`base_groups`。
+- `api_workflows()` 返回 `items`（含 `fields`，按 `GROUP_ORDER` 分组、同组按文件名数字前缀倒序）、`templates`（按分组的内置基础模板 fields，前端临时工作流草稿直接使用）、`hidden_workflows`、`loras`（posix 相对路径）、`samplers`、`schedulers`、`upscale_models`、`default_upscale_model`、`base_groups`。
 - `apply_edits(graph, fields, edits)` 是写回/提交前的核心：修改提示词、负向、latent（width/height 64–4096，batch 1–8）、采样参数（seed/steps 1–200/cfg 0–50/denoise 0–1、sampler/scheduler 白名单）、LoRA 链（删除旧节点、重新创建，`LoraLoader` 或 `LoraLoaderModelOnly`，最多 24 支，强度 -10..10；单条上限在 `_clean_lora_chain`/`apply_edits` 内校验）、保存前缀（禁止 `..`、以斜杠开头和盘符）。`_write_workflow` 用同目录 `.tmp` + `os.replace` 原子写入。
-- `api_create_preset` 从已有 `from` 工作流或 `_builtin_template(group)` 生成新文件 `NN_name_api.json`（编号 = 现有最大编号 + 1），重置提示词为空、LoRA 为空、`prefix = name`、默认采样参数。**注意**：它没有主动 `mkdir` `WORKFLOW_DIR`，仓库已带 `workflows/` 目录所以可用；若目录不存在会写入失败。
-- 前端 `tempPresetForGroup(group)` 与后端 `_builtin_template` 的默认参数是**两份手写副本**，修改时需同步（前端只对 `Krea 2`、`Krea 2 RedMix 3.0`、`Illustrious` 生效；`Illustrious` 属历史兼容，README 文档不涉及）。默认采样：Krea 2 / RedMix `euler/simple/8/cfg 1.0`；Illustrious `dpmpp_2m/karras/25/cfg 6.0`。
+- `api_create_preset` 从已有 `from` 工作流或 `_builtin_template(group)` 生成新文件 `NN_name_api.json`（编号 = 现有最大编号 + 1），重置提示词为空、LoRA 为空、`prefix = name`、默认采样参数（`_default_sampler(group)`）；在 `WORKFLOW_LOCK` 内 `mkdir` 并写入，目录不存在也能创建。
+- 内置模板只在后端 `_builtin_template` 维护，经 `/api/workflows` 的 `templates` 下发；前端 `state.templates` 由 `applyWorkflowsData(data)` 更新，`tempPresetForGroup(group)` 从它深拷贝构造临时预设，`hasInlineTemplate(group)` 判断是否有内置模板，不再写死分组/默认参数。`Illustrious` 属历史兼容，README 文档不涉及。默认采样由 `_default_sampler(group)` 给出：Krea 2 / RedMix `euler/simple/8/cfg 1.0`；Illustrious `dpmpp_2m/karras/25/cfg 6.0`。
 
 ### 生成
 
@@ -94,13 +94,13 @@ ComfyUI\.venv\Scripts\python.exe panel\server.py --open
 
 ## 5. HTTP API 一览
 
-统一 JSON 错误格式：`{"ok": false, "error": "..."}`，`ApiError(status, message)` 转对应状态码，`ComfyUnavailable` → 502。请求体为 JSON（`Content-Length` 读取，当前无大小上限）。
+统一 JSON 错误格式：`{"ok": false, "error": "..."}`，`ApiError(status, message)` 转对应状态码，`ComfyUnavailable` → 502。请求体为 JSON（`Content-Length` 读取，`MAX_REQUEST_BYTES` 上限 64MB，超限 413）；`/api/images_zip` 总大小上限 `MAX_ZIP_BYTES` 512MB。
 
 | 方法 | 路径 | 请求 / 查询 | 说明 |
 |---|---|---|---|
 | GET | `/`、`/index.html`、`/app.js`、`/style.css` | — | 静态文件（`Handler._static`，仅这几个入口 + `/donate-qr`，新增静态文件需改路由） |
 | GET | `/donate-qr` | — | 优先 png/jpg/jpeg/webp，否则占位 svg |
-| GET | `/api/workflows` | — | 预设、可用 LoRA、采样器/调度器、放大模型、底模分组、隐藏工作流 |
+| GET | `/api/workflows` | — | 预设、`templates` 内置模板、可用 LoRA、采样器/调度器、放大模型、底模分组、隐藏工作流 |
 | GET | `/api/models` | — | 扫描 `models` 下底模/编码器/VAE/放大/LoRA 及大小、隐藏 LoRA |
 | GET | `/api/gallery` | — | 输出图片列表（含 `width/height/size/mtime/upscale_max`）与 `hidden` |
 | GET | `/api/status` | — | ComfyUI 在线状态、队列数与设备名 |
@@ -171,5 +171,5 @@ ComfyUI\.venv\Scripts\python.exe panel\server.py --open
 - **加后端接口**：写 `api_xxx(body)`（校验 `isinstance(body, dict)`，抛 `ApiError(400/404, 中文错误)`）→ 在 `Handler._dispatch` 的 GET/POST 分支加路由 → 前端用 `fetchJson`/`postJson`。新增表写进 `init_db()`。
 - **加预设字段**：`parse_workflow` 返回 → `PRESET_EDIT_KEYS` 加键 → `apply_edits` 写回 → `_snapshot_from_graph` 记录 → 前端 `renderPreset`/`collectEdits`/工作流弹窗 `wfDraftFromPreset`/`readWfEdits` 同步。`api_update_preset` 只用 `PRESET_EDIT_KEYS` 过滤后的 edits。
 - **加 UI**：`index.html` 加带唯一 `id` 的元素 → `app.js` 用 `$("id")` 绑定；渲染到 `innerHTML` 必须 `esc()`。样式放 `style.css`，优先复用现有变量与组件类。
-- **改默认模板/LoRA 元数据**：同时检查 `_builtin_template` 与 `app.js` 的 `tempPresetForGroup`、GROUP_SUBS、README 示例预设表，避免前后端漂移；`PRESET_LABELS` 按文件名映射中文标签，否则 `_preset_label` 用 `编号 · 文件名`。
+- **改默认模板/LoRA 元数据**：默认模板只改 `_builtin_template`（经 `/api/workflows.templates` 下发）；`GROUP_SUBS` 的显示文案、README 示例预设表仍需按需同步；`PRESET_LABELS` 按文件名映射中文标签，否则 `_preset_label` 用 `编号 · 文件名`。
 - **完成后**：按第 2 节检查；改动涉及文件读写/删除时确认在仓库目录或 `<ROOT>` 下且不覆盖用户未提交修改。

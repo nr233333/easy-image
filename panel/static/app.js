@@ -19,7 +19,6 @@
     "Illustrious": "Illustrious XL v2.0 · 25 步 / CFG 6.0 · 6.9 GB",
     "其他": "其他已配置的工作流"
   };
-  var WF_INLINE_GROUPS = ["Krea 2", "Krea 2 RedMix 3.0", "Illustrious"];
   var TEMP_PRESET_FILE = "__temp__";
 
   /* ---------- 工具 ---------- */
@@ -81,7 +80,9 @@
     state.prefs[key] = value;
     var payload = {};
     payload[key] = String(value);
-    postJson("/api/prefs", { prefs: payload }).catch(function(){});
+    postJson("/api/prefs", { prefs: payload }).catch(function(err){
+      toast("设置保存失败：" + (err.message || "未知错误"));
+    });
   }
   function loadServerState(){
     return fetchJson("/api/state").then(function(data){
@@ -108,6 +109,9 @@
   }
 
   var toastTimer = null;
+  function closePopovers(){
+    closePopovers();
+  }
   function toast(msg){
     var t = $("toast");
     t.textContent = msg;
@@ -166,6 +170,7 @@
     presetFile: null,
     modelGroup: null,
     modelGroups: [],         // 模型库里实际存在的底模分组（没有预设也显示）
+    templates: {},           // 后端 /api/workflows 下发的内置基础模板 fields（按分组）
     tempPreset: null,        // 没有预设的底模使用内置模板时的临时工作流草稿（不写入 workflows/）
     paramsItem: null,        // 当前参数弹窗的数据，供「放到创作台」使用
     loras: [],              // 当前表单中的 LoRA：[{lora_name, strength_model, on}]
@@ -183,7 +188,6 @@
     hiddenWorkflows: [],
     favorites: loadFavorites(),
     prefs: {},
-    newestFile: null,
     currentFile: null,
     lbFile: null,
     worksFilter: "all",
@@ -377,22 +381,11 @@
     var cur = file && file !== TEMP_PRESET_FILE ? presetByFile(file) : null;
     var groupOk = !!group && modelGroupsList().indexOf(group) !== -1;
     if(cur){
-      state.modelGroup = cur.group;
-      state.presetFile = cur.file;
-      renderModels();
-      renderPresetSelect();
-      $("presetSel").value = cur.file;
-      renderPreset();
+      activatePreset(cur);
     } else if(groupOk && file === TEMP_PRESET_FILE && tempPresetForGroup(group)){
       enterTempPreset(group);
     } else if(groupOk && pickGroupPresetFile(group)){
-      var fallback = pickGroupPresetFile(group);
-      state.modelGroup = group;
-      state.presetFile = fallback;
-      renderModels();
-      renderPresetSelect();
-      $("presetSel").value = fallback;
-      renderPreset();
+      activatePreset(presetByFile(pickGroupPresetFile(group)));
     } else if(groupOk && tempPresetForGroup(group)){
       enterTempPreset(group);
     } else {
@@ -410,31 +403,28 @@
     if(state.tempPreset && state.tempPreset.file === state.presetFile) return state.tempPreset;
     return null;
   }
-  /* 没有工作流预设时，用与后端 _builtin_template 一致的默认参数构造临时工作流草稿 */
+  /* 没有工作流预设时，用后端 /api/workflows 下发的内置模板 fields 构造临时工作流草稿 */
+  function hasInlineTemplate(group){
+    return !!(state.templates && state.templates[group]);
+  }
   function tempPresetForGroup(group){
-    if(WF_INLINE_GROUPS.indexOf(group) === -1) return null;
-    var isIll = group === "Illustrious";
+    if(!hasInlineTemplate(group)) return null;
     return {
       file: TEMP_PRESET_FILE,
       label: "临时工作流 · " + group,
       group: group,
       temp: true,
-      fields: {
-        prompt: { text: "" },
-        negative: isIll ? { text: "lowres, bad anatomy, bad hands, text, error, missing finger, extra digits, fewer digits, cropped, worst quality, low quality, low score, bad score, average score, signature, watermark, username, blurry" } : null,
-        latent: { width: 1024, height: 1024, batch_size: 1 },
-        sampler: {
-          seed: 0,
-          steps: isIll ? 25 : 8,
-          cfg: isIll ? 6.0 : 1.0,
-          denoise: 1.0,
-          sampler_name: isIll ? "dpmpp_2m" : "euler",
-          scheduler: isIll ? "karras" : "simple"
-        },
-        loras: [],
-        save: { filename_prefix: "临时" }
-      }
+      fields: JSON.parse(JSON.stringify(state.templates[group]))
     };
+  }
+  function activatePreset(p){
+    if(!p) return;
+    state.modelGroup = p.group;
+    state.presetFile = p.file;
+    renderModels();
+    renderPresetSelect();
+    $("presetSel").value = p.file;
+    renderPreset();
   }
   function presetGroups(){
     var out = [];
@@ -471,17 +461,20 @@
       return pick(data);
     }).catch(function(){ return null; });
   }
+  function fillSelectOptions(sel, values, selected){
+    sel.innerHTML = "";
+    values.forEach(function(v){
+      var o = document.createElement("option");
+      o.value = v; o.textContent = v; sel.appendChild(o);
+    });
+    if(selected !== undefined && selected !== null){
+      if(selected) ensureOption(sel, selected);
+      sel.value = selected;
+    }
+  }
   function buildSamplerSelects(){
-    var s1 = $("samplerSel"); s1.innerHTML = "";
-    state.samplers.forEach(function(s){
-      var o = document.createElement("option");
-      o.value = s; o.textContent = s; s1.appendChild(o);
-    });
-    var s2 = $("schedSel"); s2.innerHTML = "";
-    state.schedulers.forEach(function(s){
-      var o = document.createElement("option");
-      o.value = s; o.textContent = s; s2.appendChild(o);
-    });
+    fillSelectOptions($("samplerSel"), state.samplers);
+    fillSelectOptions($("schedSel"), state.schedulers);
   }
   function modelGroupsList(){
     var out = [];
@@ -499,12 +492,7 @@
       return;
     }
     state.tempPreset = t;
-    state.presetFile = TEMP_PRESET_FILE;
-    state.modelGroup = group;
-    renderModels();
-    renderPresetSelect();
-    $("presetSel").value = TEMP_PRESET_FILE;
-    renderPreset();
+    activatePreset(t);
   }
   function showNoPresetState(group){
     if(group && tempPresetForGroup(group)){
@@ -532,16 +520,20 @@
     $("seedIn").value = "";
     renderLoras();
   }
+  function applyWorkflowsData(data){
+    state.presets = data.items || [];
+    state.templates = data.templates || {};
+    state.lorasAll = data.loras || [];
+    state.samplers = data.samplers || [];
+    state.schedulers = data.schedulers || [];
+    state.modelGroups = data.base_groups || [];
+    state.hiddenWorkflows = data.hidden_workflows || [];
+    updateModelMeta();
+  }
   function loadPresets(){
     return fetchJson("/api/workflows").then(function(data){
-      state.presets = data.items || [];
-      state.lorasAll = data.loras || [];
-      state.samplers = data.samplers || [];
-      state.schedulers = data.schedulers || [];
-      state.modelGroups = data.base_groups || [];
-      state.hiddenWorkflows = data.hidden_workflows || [];
+      applyWorkflowsData(data);
       buildSamplerSelects();
-      updateModelMeta();
       if(restoreDraft(loadDraft())) return;
       return defaultModelGroup().then(function(defGroup){
         var file = null, group = null;
@@ -564,12 +556,7 @@
           }
         }
         if(file){
-          state.presetFile = file;
-          state.modelGroup = group;
-          renderModels();
-          renderPresetSelect();
-          $("presetSel").value = file;
-          renderPreset();
+          activatePreset(presetByFile(file));
         } else if(group){
           showNoPresetState(group);
         } else {
@@ -586,13 +573,7 @@
   }
   function refreshPresetsList(){
     return fetchJson("/api/workflows").then(function(data){
-      state.presets = data.items || [];
-      state.lorasAll = data.loras || [];
-      state.samplers = data.samplers || [];
-      state.schedulers = data.schedulers || [];
-      state.modelGroups = data.base_groups || [];
-      state.hiddenWorkflows = data.hidden_workflows || [];
-      updateModelMeta();
+      applyWorkflowsData(data);
       var prev = state.presetFile ? presetByFile(state.presetFile) : null;
       var cur = prev;
       var group = state.modelGroup;
@@ -652,11 +633,7 @@
         state.modelGroup = g;
         var file = pickGroupPresetFile(g);
         if(file){
-          state.presetFile = file;
-          renderModels();
-          renderPresetSelect();
-          $("presetSel").value = file;
-          renderPreset();
+          activatePreset(presetByFile(file));
         } else {
           showNoPresetState(g);
         }
@@ -884,8 +861,7 @@
   });
   $("loraPop").addEventListener("click", function(ev){ ev.stopPropagation(); });
   document.addEventListener("click", function(){
-    $("loraPop").classList.remove("show");
-    $("setPop").classList.remove("show");
+    closePopovers();
   });
 
   /* ---------- 提示词 / 参数事件 ---------- */
@@ -1555,8 +1531,7 @@
     }
   }
   function openModelsModal(){
-    $("loraPop").classList.remove("show");
-    $("setPop").classList.remove("show");
+    closePopovers();
     setNavActive("models");
     $("modelsModal").classList.add("show");
     loadModels(false);
@@ -1846,8 +1821,7 @@
     });
   }
   function openLoraModal(){
-    $("loraPop").classList.remove("show");
-    $("setPop").classList.remove("show");
+    closePopovers();
     loraEditName = null;
     loraEditNote = null;
     loraEditTrigger = null;
@@ -2045,8 +2019,7 @@
     });
   }
   function openPromptModal(){
-    $("loraPop").classList.remove("show");
-    $("setPop").classList.remove("show");
+    closePopovers();
     setNavActive("prompts");
     $("promptModal").classList.add("show");
     $("promptSearch").value = "";
@@ -2125,8 +2098,7 @@
   $("promptSaveLibBtn").addEventListener("click", function(){
     var text = $("promptBox").value || "";
     if(!text.trim()){ toast("当前提示词为空，先写点内容再存入词库"); return; }
-    $("loraPop").classList.remove("show");
-    $("setPop").classList.remove("show");
+    closePopovers();
     setNavActive("prompts");
     $("promptModal").classList.add("show");
     $("promptSearch").value = "";
@@ -2144,8 +2116,7 @@
   function openSaveWfModal(){
     var p = currentPreset();
     if(!p){ toast("没有可保存的工作流"); return; }
-    $("loraPop").classList.remove("show");
-    $("setPop").classList.remove("show");
+    closePopovers();
     $("saveWfCur").innerHTML = '<b>' + esc(p.label) + '</b><span>' +
       esc(p.temp ? "临时工作流（还没有预设文件）" : p.file) + '</span>';
     var canOverwrite = !p.temp;
@@ -2453,20 +2424,8 @@
     $("wfSeed").value = d.seed;
     $("wfPrefix").value = d.prefix;
 
-    var s1 = $("wfSampler"); s1.innerHTML = "";
-    state.samplers.forEach(function(s){
-      var o = document.createElement("option");
-      o.value = s; o.textContent = s; s1.appendChild(o);
-    });
-    if(d.sampler_name) ensureOption(s1, d.sampler_name);
-    s1.value = d.sampler_name || "";
-    var s2 = $("wfScheduler"); s2.innerHTML = "";
-    state.schedulers.forEach(function(s){
-      var o = document.createElement("option");
-      o.value = s; o.textContent = s; s2.appendChild(o);
-    });
-    if(d.scheduler) ensureOption(s2, d.scheduler);
-    s2.value = d.scheduler || "";
+    fillSelectOptions($("wfSampler"), state.samplers, d.sampler_name || "");
+    fillSelectOptions($("wfScheduler"), state.schedulers, d.scheduler || "");
 
     wfMgr.loras = (p.fields.loras || []).map(function(l){
       return { lora_name: l.lora_name, strength_model: Number(l.strength_model) || 0 };
@@ -2559,8 +2518,7 @@
     });
   }
   function openWfModal(){
-    $("loraPop").classList.remove("show");
-    $("setPop").classList.remove("show");
+    closePopovers();
     wfShowHidden = false;
     setNavActive("workflows");
     $("wfModal").classList.add("show");
@@ -2661,12 +2619,13 @@
       o0.value = ""; o0.textContent = "没有可用底模";
       sel.appendChild(o0);
     }
+    var tplOrder = Object.keys(state.templates || {});
     groups.slice().sort(function(a, b){
-      var ia = WF_INLINE_GROUPS.indexOf(a), ib = WF_INLINE_GROUPS.indexOf(b);
+      var ia = tplOrder.indexOf(a), ib = tplOrder.indexOf(b);
       return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib);
     }).forEach(function(g){
       var cnt = state.presets.filter(function(p){ return p.group === g; }).length;
-      var suffix = cnt ? (cnt + " 个预设") : (WF_INLINE_GROUPS.indexOf(g) !== -1 ? "内置模板" : "暂无模板");
+      var suffix = cnt ? (cnt + " 个预设") : (hasInlineTemplate(g) ? "内置模板" : "暂无模板");
       var o = document.createElement("option");
       o.value = g;
       o.textContent = g + " · " + suffix;
@@ -2704,7 +2663,7 @@
     var tpl = pickWfTemplate(group);
     if(tpl){
       $("wfNewHint").textContent = "模板：" + tpl.label + " · 默认参数 / 空提示词 / 无 LoRA";
-    } else if(group && WF_INLINE_GROUPS.indexOf(group) !== -1){
+    } else if(group && hasInlineTemplate(group)){
       $("wfNewHint").textContent = "模板：内置「" + group + "」基础工作流 · 默认参数 / 空提示词 / 无 LoRA";
     } else {
       $("wfNewHint").textContent = group ? "该底模暂时没有可用模板，可先准备对应的工作流 JSON" : "没有可用的底模";
@@ -2717,7 +2676,7 @@
     var group = $("wfNewModel").value;
     if(!group){ toast("没有可用的底模"); return; }
     var tpl = pickWfTemplate(group);
-    if(!tpl && WF_INLINE_GROUPS.indexOf(group) === -1){ toast("该底模暂时没有可用模板"); return; }
+    if(!tpl && !hasInlineTemplate(group)){ toast("该底模暂时没有可用模板"); return; }
     if(wfMgr.dirty && !window.confirm("当前工作流的修改尚未保存，确定新建吗？")) return;
     wfMgr.creating = true;
     var payload = tpl ? { from: tpl.file, name: name } : { group: group, name: name };
@@ -2825,22 +2784,10 @@
 
     var notes = [];
     if(targetPreset){
-      state.modelGroup = targetPreset.group;
-      state.presetFile = targetPreset.file;
-      renderModels();
-      renderPresetSelect();
-      $("presetSel").value = targetPreset.file;
-      renderPreset();
+      activatePreset(targetPreset);
     } else if(group && presetGroups().indexOf(group) !== -1){
       var file = pickGroupPresetFile(group);
-      if(file){
-        state.modelGroup = group;
-        state.presetFile = file;
-        renderModels();
-        renderPresetSelect();
-        $("presetSel").value = file;
-        renderPreset();
-      }
+      if(file) activatePreset(presetByFile(file));
     } else if(group && tempPresetForGroup(group)){
       enterTempPreset(group);
       notes.push("该底模没有预设，已使用临时工作流");
@@ -3188,8 +3135,7 @@
 
   /* ---------- 捐赠弹窗 ---------- */
   function openDonateModal(){
-    $("loraPop").classList.remove("show");
-    $("setPop").classList.remove("show");
+    closePopovers();
     $("donateModal").classList.add("show");
   }
   function closeDonateModal(){
@@ -3202,8 +3148,7 @@
 
   /* ---------- 关于 Easy Image ---------- */
   function openAboutModal(){
-    $("loraPop").classList.remove("show");
-    $("setPop").classList.remove("show");
+    closePopovers();
     $("aboutModal").classList.add("show");
   }
   function closeAboutModal(){
@@ -3257,8 +3202,7 @@
       if($("wfModal").classList.contains("show")) closeWfModal();
       if($("loraModal").classList.contains("show")) closeLoraModal();
       if($("setModal").classList.contains("show")) closeSetModal();
-      $("loraPop").classList.remove("show");
-      $("setPop").classList.remove("show");
+      closePopovers();
     }
     if($("lightbox").classList.contains("show") && !$("paramsModal").classList.contains("show") &&
        (ev.key === "ArrowLeft" || ev.key === "ArrowRight")){
@@ -3530,7 +3474,6 @@
     /* 认领这次提交的输出图片，把生成时保存的参数快照关联到图片上 */
     postJson("/api/snapshot_bind", { prompt_id: job.promptId, images: images }).catch(function(){});
 
-    state.newestFile = images[0];
     state.currentFile = images[0];
     if(job.onDone){
       loadGallery();
@@ -3876,8 +3819,7 @@
 
   /* ---------- 设置弹窗 ---------- */
   function openSetModal(){
-    $("loraPop").classList.remove("show");
-    $("setPop").classList.remove("show");
+    closePopovers();
     $("prefRestartEach").checked = state.prefs.restart_each === "1";
     $("prefStepLimit").value = stepLimitSec();
     $("prefImageLimit").value = imageLimitSec();

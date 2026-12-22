@@ -51,6 +51,9 @@ TEMP_DIR = ROOT / "temp"
 VENV_PYTHON = COMFY_DIR / ".venv" / "Scripts" / "python.exe"
 DB_PATH = PANEL_DIR / "data" / "panel.db"
 JOB_TTL = 24 * 3600
+MAX_REQUEST_BYTES = 64 * 1024 * 1024
+MAX_ZIP_BYTES = 512 * 1024 * 1024
+WORKFLOW_LOCK = threading.Lock()
 
 COMFY_URL = "http://127.0.0.1:8188"
 OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
@@ -608,6 +611,20 @@ def _models_available(graph):
     return True
 
 
+def _base_model_name(graph):
+    """从工作流图取底模文件名（UNETLoader / UnetLoaderGGUF / CheckpointLoaderSimple）。"""
+    for node in graph.values():
+        if not isinstance(node, dict):
+            continue
+        ct = node.get("class_type")
+        ins = node.get("inputs", {}) or {}
+        if ct in ("UNETLoader", "UnetLoaderGGUF") and isinstance(ins.get("unet_name"), str) and ins.get("unet_name"):
+            return ins["unet_name"]
+        if ct == "CheckpointLoaderSimple" and isinstance(ins.get("ckpt_name"), str) and ins.get("ckpt_name"):
+            return ins["ckpt_name"]
+    return ""
+
+
 def _detect_group(graph):
     for node in graph.values():
         if not isinstance(node, dict):
@@ -777,8 +794,15 @@ def api_workflows():
     hidden_workflows.sort(key=lambda it: it["file"])
     upscale_models = scan_upscale_models()
     default_model = next((m for m in upscale_models if "ultrasharpv2_lite" in m.lower()), upscale_models[0] if upscale_models else "")
+    templates = {}
+    for group in ("Krea 2", "Krea 2 RedMix 3.0", "Illustrious"):
+        tpl = _builtin_template(group)
+        tpl_fields = parse_workflow(tpl) if tpl else None
+        if tpl_fields:
+            templates[group] = tpl_fields
     return {
         "items": items,
+        "templates": templates,
         "hidden_workflows": hidden_workflows,
         "loras": scan_loras(),
         "samplers": SAMPLERS,
@@ -832,18 +856,7 @@ def api_models():
                 continue
             if not isinstance(graph, dict):
                 continue
-            used = None
-            for node in graph.values():
-                if not isinstance(node, dict):
-                    continue
-                ct = node.get("class_type")
-                ins = node.get("inputs", {}) or {}
-                if ct == "UNETLoader" and isinstance(ins.get("unet_name"), str) and ins.get("unet_name"):
-                    used = ins["unet_name"]
-                    break
-                if ct == "CheckpointLoaderSimple" and isinstance(ins.get("ckpt_name"), str) and ins.get("ckpt_name"):
-                    used = ins["ckpt_name"]
-                    break
+            used = _base_model_name(graph)
             if used:
                 group_of.setdefault(used, _detect_group(graph))
 
@@ -914,16 +927,20 @@ def _clean_lora_chain(raw):
     return loras
 
 
+def _read_workflow_json(path):
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except Exception as e:
+        raise ApiError(500, "读取工作流失败：%s" % e)
+
+
 def api_save_preset_loras(body):
     """把 LoRA 链写回工作流预设文件（仅改 LoRA 节点与 KSampler 的 model 连接）。"""
     if not isinstance(body, dict):
         raise ApiError(400, "请求体格式错误")
     path = _workflow_path(body.get("file"))
     loras = _clean_lora_chain(body.get("loras"))
-    try:
-        graph = json.loads(path.read_text(encoding="utf-8"))
-    except Exception as e:
-        raise ApiError(500, "读取工作流失败：%s" % e)
+    graph = _read_workflow_json(path)
     fields = parse_workflow(graph)
     if not fields:
         raise ApiError(400, "无法解析该工作流")
@@ -969,10 +986,7 @@ def api_update_preset(body):
         raise ApiError(400, "提示词过长（最多 20000 字）")
     if isinstance(clean.get("negative"), str) and len(clean["negative"]) > 4000:
         raise ApiError(400, "负向提示词过长（最多 4000 字）")
-    try:
-        graph = json.loads(path.read_text(encoding="utf-8"))
-    except Exception as e:
-        raise ApiError(500, "读取工作流失败：%s" % e)
+    graph = _read_workflow_json(path)
     fields = parse_workflow(graph)
     if not fields:
         raise ApiError(400, "无法解析该工作流")
@@ -992,19 +1006,27 @@ def _next_workflow_num():
     return mx + 1
 
 
+def _default_sampler(group):
+    if group == "Illustrious":
+        return {"sampler_name": "dpmpp_2m", "scheduler": "karras", "steps": 25, "cfg": 6.0}
+    return {"sampler_name": "euler", "scheduler": "simple", "steps": 8, "cfg": 1.0}
+
+
 def _builtin_template(group):
     """没有模板工作流时，按底模分组生成一份基础 API 工作流图（Krea 2 / RedMix 3.0 / Illustrious）。"""
     if group == "Illustrious":
+        smp = _default_sampler(group)
         return {
             "1": {"class_type": "CheckpointLoaderSimple", "inputs": {"ckpt_name": "Illustrious-XL-v2.0.safetensors"}},
             "2": {"class_type": "CLIPTextEncode", "inputs": {"text": "", "clip": ["1", 1]}},
             "3": {"class_type": "CLIPTextEncode", "inputs": {"text": "lowres, bad anatomy, bad hands, text, error, missing finger, extra digits, fewer digits, cropped, worst quality, low quality, low score, bad score, average score, signature, watermark, username, blurry", "clip": ["1", 1]}},
             "4": {"class_type": "EmptyLatentImage", "inputs": {"width": 1024, "height": 1024, "batch_size": 1}},
-            "5": {"class_type": "KSampler", "inputs": {"model": ["1", 0], "seed": 0, "steps": 25, "cfg": 6.0, "sampler_name": "dpmpp_2m", "scheduler": "karras", "positive": ["2", 0], "negative": ["3", 0], "latent_image": ["4", 0], "denoise": 1.0}},
+            "5": {"class_type": "KSampler", "inputs": {"model": ["1", 0], "seed": 0, "steps": smp["steps"], "cfg": smp["cfg"], "sampler_name": smp["sampler_name"], "scheduler": smp["scheduler"], "positive": ["2", 0], "negative": ["3", 0], "latent_image": ["4", 0], "denoise": 1.0}},
             "6": {"class_type": "VAEDecode", "inputs": {"samples": ["5", 0], "vae": ["1", 2]}},
             "7": {"class_type": "SaveImage", "inputs": {"filename_prefix": "preset", "images": ["6", 0]}},
         }
     if group in ("Krea 2", "Krea 2 RedMix 3.0"):
+        smp = _default_sampler(group)
         unet = "Krea2RedMix3.0-fp8-scaled-ComfyUI.safetensors" if group == "Krea 2 RedMix 3.0" else "krea2_turbo_fp8_scaled.safetensors"
         return {
             "1": {"class_type": "UNETLoader", "inputs": {"unet_name": unet, "weight_dtype": "default"}},
@@ -1013,7 +1035,7 @@ def _builtin_template(group):
             "4": {"class_type": "CLIPTextEncode", "inputs": {"text": "", "clip": ["2", 0]}},
             "5": {"class_type": "ConditioningZeroOut", "inputs": {"conditioning": ["4", 0]}},
             "6": {"class_type": "EmptyLatentImage", "inputs": {"width": 1024, "height": 1024, "batch_size": 1}},
-            "7": {"class_type": "KSampler", "inputs": {"model": ["1", 0], "seed": 0, "steps": 8, "cfg": 1.0, "sampler_name": "euler", "scheduler": "simple", "positive": ["4", 0], "negative": ["5", 0], "latent_image": ["6", 0], "denoise": 1.0}},
+            "7": {"class_type": "KSampler", "inputs": {"model": ["1", 0], "seed": 0, "steps": smp["steps"], "cfg": smp["cfg"], "sampler_name": smp["sampler_name"], "scheduler": smp["scheduler"], "positive": ["4", 0], "negative": ["5", 0], "latent_image": ["6", 0], "denoise": 1.0}},
             "8": {"class_type": "VAEDecode", "inputs": {"samples": ["7", 0], "vae": ["3", 0]}},
             "9": {"class_type": "SaveImage", "inputs": {"filename_prefix": "preset", "images": ["8", 0]}},
         }
@@ -1036,10 +1058,7 @@ def api_create_preset(body):
         raise ApiError(400, "名称过长（最多 48 字）")
     if isinstance(from_file, str) and from_file.strip():
         src = _workflow_path(from_file.strip())
-        try:
-            graph = json.loads(src.read_text(encoding="utf-8"))
-        except Exception as e:
-            raise ApiError(500, "读取工作流失败：%s" % e)
+        graph = _read_workflow_json(src)
     else:
         group = body.get("group")
         if not isinstance(group, str) or not group.strip():
@@ -1051,10 +1070,7 @@ def api_create_preset(body):
     if not fields:
         raise ApiError(400, "无法解析该工作流")
     group = _detect_group(graph)
-    if group == "Illustrious":
-        sampler = {"sampler_name": "dpmpp_2m", "scheduler": "karras", "steps": 25, "cfg": 6.0}
-    else:
-        sampler = {"sampler_name": "euler", "scheduler": "simple", "steps": 8, "cfg": 1.0}
+    sampler = _default_sampler(group)
     reset = {
         "prompt": "",
         "width": 1024,
@@ -1066,11 +1082,13 @@ def api_create_preset(body):
     }
     reset.update(sampler)
     apply_edits(graph, fields, reset)
-    file_name = "%02d_%s_api.json" % (_next_workflow_num(), name)
-    path = WORKFLOW_DIR / file_name
-    if path.exists():
-        raise ApiError(400, "工作流已存在：%s" % file_name)
-    _write_workflow(path, graph)
+    with WORKFLOW_LOCK:
+        WORKFLOW_DIR.mkdir(parents=True, exist_ok=True)
+        file_name = "%02d_%s_api.json" % (_next_workflow_num(), name)
+        path = WORKFLOW_DIR / file_name
+        if path.exists():
+            raise ApiError(400, "工作流已存在：%s" % file_name)
+        _write_workflow(path, graph)
     return {
         "ok": True,
         "file": file_name,
@@ -1085,18 +1103,7 @@ def _snapshot_from_graph(graph, workflow_file=""):
     """从 API 工作流图提取生成参数快照；放大工作流返回放大参数，其他返回 None。"""
     fields = parse_workflow(graph)
     if fields:
-        model = ""
-        for node in graph.values():
-            if not isinstance(node, dict):
-                continue
-            ct = node.get("class_type")
-            ins = node.get("inputs", {}) or {}
-            if ct in ("UNETLoader", "UnetLoaderGGUF") and isinstance(ins.get("unet_name"), str) and ins.get("unet_name"):
-                model = ins["unet_name"]
-                break
-            if ct == "CheckpointLoaderSimple" and isinstance(ins.get("ckpt_name"), str) and ins.get("ckpt_name"):
-                model = ins["ckpt_name"]
-                break
+        model = _base_model_name(graph)
         return {
             "kind": "generate",
             "workflow": workflow_file or "",
@@ -1609,10 +1616,7 @@ def api_generate(body):
     workflow_name = ""
     if isinstance(file_name, str) and file_name.strip():
         path = _workflow_path(file_name.strip())
-        try:
-            graph = json.loads(path.read_text(encoding="utf-8"))
-        except Exception as e:
-            raise ApiError(500, "读取工作流失败：%s" % e)
+        graph = _read_workflow_json(path)
         workflow_name = path.name
     else:
         # 没有工作流预设时使用内置模板临时出图（不写入 workflows/）
@@ -1872,6 +1876,14 @@ def api_images_zip(body):
             raise
     if not files:
         raise ApiError(404, "图片不存在")
+    total = 0
+    for _, p in files:
+        try:
+            total += p.stat().st_size
+        except OSError:
+            continue
+        if total > MAX_ZIP_BYTES:
+            raise ApiError(400, "打包图片过大（最多 %d MB），请分批下载" % (MAX_ZIP_BYTES // (1024 * 1024)))
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_STORED) as zf:
         for n, p in files:
@@ -2042,128 +2054,59 @@ def api_state():
     }
 
 
-def api_save_lora_name(body):
+def _save_lora_meta(body, field, table, label, max_len=None, transform=None, validate=None):
     if not isinstance(body, dict):
         raise ApiError(400, "请求体格式错误")
-    name = body.get("name")
-    display = body.get("display_name", "")
-    if not isinstance(name, str) or not name.strip():
-        raise ApiError(400, "LoRA 名称无效")
-    key = name.strip().replace("\\", "/")
+    raw_name = body.get("name")
+    key = _normalize_lora_key(raw_name)
     if not _model_exists(("loras",), key):
-        raise ApiError(400, "找不到 LoRA 文件：%s" % name)
-    if not isinstance(display, str):
-        raise ApiError(400, "自定义名称必须是文本")
-    display = display.strip()
-    if len(display) > 60:
-        raise ApiError(400, "自定义名称过长（最多 60 字）")
+        raise ApiError(400, "找不到 LoRA 文件：%s" % raw_name)
+    value = body.get(field, "")
+    if not isinstance(value, str):
+        raise ApiError(400, "%s必须是文本" % label)
+    value = transform(value) if transform else value.strip()
+    if max_len is not None and len(value) > max_len:
+        raise ApiError(400, "%s过长（最多 %d 字）" % (label, max_len))
+    if validate:
+        validate(value)
     conn = _open_db()
     try:
         with conn:
-            if display:
+            if value:
                 conn.execute(
-                    "INSERT INTO lora_names(name, display_name) VALUES (?, ?) "
-                    "ON CONFLICT(name) DO UPDATE SET display_name = excluded.display_name",
-                    (key, display),
+                    "INSERT INTO %s(name, %s) VALUES (?, ?) ON CONFLICT(name) DO UPDATE SET %s = excluded.%s"
+                    % (table, field, field, field),
+                    (key, value),
                 )
             else:
-                conn.execute("DELETE FROM lora_names WHERE name = ?", (key,))
+                conn.execute("DELETE FROM %s WHERE name = ?" % table, (key,))
     finally:
         conn.close()
-    return {"ok": True, "name": key, "display_name": display}
+    return {"ok": True, "name": key, field: value}
+
+
+def _validate_lora_category(value):
+    if value and value not in LORA_CATEGORIES:
+        raise ApiError(400, "无效的分类：%s" % value)
+
+
+def api_save_lora_name(body):
+    return _save_lora_meta(body, "display_name", "lora_names", "自定义名称", 60)
 
 
 def api_save_lora_note(body):
-    if not isinstance(body, dict):
-        raise ApiError(400, "请求体格式错误")
-    name = body.get("name")
-    note = body.get("note", "")
-    if not isinstance(name, str) or not name.strip():
-        raise ApiError(400, "LoRA 名称无效")
-    key = name.strip().replace("\\", "/")
-    if not _model_exists(("loras",), key):
-        raise ApiError(400, "找不到 LoRA 文件：%s" % name)
-    if not isinstance(note, str):
-        raise ApiError(400, "说明必须是文本")
-    note = note.strip()
-    if len(note) > 500:
-        raise ApiError(400, "说明过长（最多 500 字）")
-    conn = _open_db()
-    try:
-        with conn:
-            if note:
-                conn.execute(
-                    "INSERT INTO lora_notes(name, note) VALUES (?, ?) "
-                    "ON CONFLICT(name) DO UPDATE SET note = excluded.note",
-                    (key, note),
-                )
-            else:
-                conn.execute("DELETE FROM lora_notes WHERE name = ?", (key,))
-    finally:
-        conn.close()
-    return {"ok": True, "name": key, "note": note}
+    return _save_lora_meta(body, "note", "lora_notes", "说明", 500)
 
 
 def api_save_lora_category(body):
-    if not isinstance(body, dict):
-        raise ApiError(400, "请求体格式错误")
-    name = body.get("name")
-    category = body.get("category", "")
-    if not isinstance(name, str) or not name.strip():
-        raise ApiError(400, "LoRA 名称无效")
-    key = name.strip().replace("\\", "/")
-    if not _model_exists(("loras",), key):
-        raise ApiError(400, "找不到 LoRA 文件：%s" % name)
-    if not isinstance(category, str):
-        raise ApiError(400, "分类必须是文本")
-    category = category.strip()
-    if category and category not in LORA_CATEGORIES:
-        raise ApiError(400, "无效的分类：%s" % category)
-    conn = _open_db()
-    try:
-        with conn:
-            if category:
-                conn.execute(
-                    "INSERT INTO lora_categories(name, category) VALUES (?, ?) "
-                    "ON CONFLICT(name) DO UPDATE SET category = excluded.category",
-                    (key, category),
-                )
-            else:
-                conn.execute("DELETE FROM lora_categories WHERE name = ?", (key,))
-    finally:
-        conn.close()
-    return {"ok": True, "name": key, "category": category}
+    return _save_lora_meta(body, "category", "lora_categories", "分类", None, validate=_validate_lora_category)
 
 
 def api_save_lora_trigger(body):
-    if not isinstance(body, dict):
-        raise ApiError(400, "请求体格式错误")
-    name = body.get("name")
-    trigger = body.get("trigger", "")
-    if not isinstance(name, str) or not name.strip():
-        raise ApiError(400, "LoRA 名称无效")
-    key = name.strip().replace("\\", "/")
-    if not _model_exists(("loras",), key):
-        raise ApiError(400, "找不到 LoRA 文件：%s" % name)
-    if not isinstance(trigger, str):
-        raise ApiError(400, "触发词必须是文本")
-    trigger = re.sub(r"\s+", " ", trigger).strip()
-    if len(trigger) > 120:
-        raise ApiError(400, "触发词过长（最多 120 字）")
-    conn = _open_db()
-    try:
-        with conn:
-            if trigger:
-                conn.execute(
-                    "INSERT INTO lora_triggers(name, trigger) VALUES (?, ?) "
-                    "ON CONFLICT(name) DO UPDATE SET trigger = excluded.trigger",
-                    (key, trigger),
-                )
-            else:
-                conn.execute("DELETE FROM lora_triggers WHERE name = ?", (key,))
-    finally:
-        conn.close()
-    return {"ok": True, "name": key, "trigger": trigger}
+    return _save_lora_meta(
+        body, "trigger", "lora_triggers", "触发词", 120,
+        transform=lambda value: re.sub(r"\s+", " ", value).strip(),
+    )
 
 
 def api_save_favorites(body):
@@ -2491,6 +2434,8 @@ class Handler(BaseHTTPRequestHandler):
             length = int(self.headers.get("Content-Length") or 0)
         except ValueError:
             length = 0
+        if length > MAX_REQUEST_BYTES:
+            raise ApiError(413, "请求体过大（最多 %d MB）" % (MAX_REQUEST_BYTES // (1024 * 1024)))
         return self.rfile.read(length) if length > 0 else b""
 
     def _read_json(self):

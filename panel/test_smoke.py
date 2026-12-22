@@ -260,5 +260,61 @@ class JobTests(TempEnvTestCase):
         self.assertEqual(server._image_upscale_level({"kind": "generate"}), 0)
 
 
+class WorkflowApiTests(TempEnvTestCase):
+    def test_templates_in_api_workflows(self):
+        data = server.api_workflows()
+        self.assertEqual(set(data["templates"].keys()), {"Krea 2", "Krea 2 RedMix 3.0", "Illustrious"})
+        krea = data["templates"]["Krea 2"]
+        self.assertEqual(krea["latent"]["width"], 1024)
+        self.assertEqual(krea["sampler"]["steps"], 8)
+        self.assertAlmostEqual(krea["sampler"]["cfg"], 1.0)
+        self.assertIsNone(krea["negative"])
+        ill = data["templates"]["Illustrious"]
+        self.assertIsNotNone(ill["negative"])
+
+    def test_create_preset_makes_missing_workflow_dir(self):
+        server.WORKFLOW_DIR = self.tmp / "new_workflows"
+        self.assertFalse(server.WORKFLOW_DIR.exists())
+        res = server.api_create_preset({"group": "Krea 2", "name": "我的预设"})
+        path = server.WORKFLOW_DIR / res["file"]
+        self.assertTrue(path.is_file())
+        self.assertTrue(res["file"].endswith("_我的预设_api.json"))
+        self.assertEqual(res["group"], "Krea 2")
+        self.assertEqual(res["fields"]["prompt"]["text"], "")
+        self.assertEqual(res["fields"]["save"]["filename_prefix"], "我的预设")
+        self.assertEqual(res["fields"]["loras"], [])
+        self.assertEqual(res["fields"]["sampler"]["steps"], 8)
+
+    def test_base_model_name(self):
+        graph = json.loads(
+            (ROOT / "workflows" / "27_krea2_基础通用_api.json").read_text(encoding="utf-8")
+        )
+        self.assertEqual(server._base_model_name(graph), "krea2_turbo_fp8_scaled.safetensors")
+        self.assertEqual(server._base_model_name({}), "")
+
+
+class LoraMetaTests(TempEnvTestCase):
+    def test_save_and_clear_lora_meta(self):
+        with mock.patch.object(server, "_model_exists", return_value=True):
+            self.assertEqual(server.api_save_lora_name({"name": "Krea2/a.safetensors", "display_name": " A "})["display_name"], "A")
+            self.assertEqual(server.api_save_lora_note({"name": "Krea2/a.safetensors", "note": "说明"})["note"], "说明")
+            self.assertEqual(server.api_save_lora_category({"name": "Krea2/a.safetensors", "category": "风格"})["category"], "风格")
+            self.assertEqual(
+                server.api_save_lora_trigger({"name": "Krea2/a.safetensors", "trigger": "  a   b  "})["trigger"],
+                "a b",
+            )
+            state = server.api_state()
+            self.assertEqual(state["lora_names"]["Krea2/a.safetensors"], "A")
+            self.assertEqual(state["lora_notes"]["Krea2/a.safetensors"], "说明")
+            self.assertEqual(state["lora_categories"]["Krea2/a.safetensors"], "风格")
+            self.assertEqual(state["lora_triggers"]["Krea2/a.safetensors"], "a b")
+            with self.assertRaises(server.ApiError):
+                server.api_save_lora_category({"name": "Krea2/a.safetensors", "category": "无效"})
+            server.api_save_lora_name({"name": "Krea2/a.safetensors", "display_name": ""})
+            self.assertNotIn("Krea2/a.safetensors", server.api_state()["lora_names"])
+        with self.assertRaises(server.ApiError):
+            server.api_save_lora_note({"name": "../x.safetensors", "note": "x"})
+
+
 if __name__ == "__main__":
     unittest.main()

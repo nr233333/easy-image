@@ -96,11 +96,11 @@
           <div class="sec-head">
             <h3>LoRA 管理 <em>LoRA</em></h3>
             <span class="meta" id="loraMeta">—</span>
-            <button type="button" class="link-btn" id="loraAddBtn" style="margin-left:auto">＋ 添加</button>
+            <button type="button" class="link-btn ml-auto" id="loraAddBtn">＋ 添加</button>
           </div>
           <div class="lora-wrap">
             <div class="lora-list" id="loraList"></div>
-            <div class="popover" id="loraPop" style="left:0;right:auto;width:100%;max-height:236px;overflow-y:auto;padding:0"></div>
+            <div class="popover" id="loraPop"></div>
           </div>
         </div>
 
@@ -144,7 +144,7 @@
           </div>
           <div class="prow">
             <span class="k">随机种子</span>
-            <div class="v"><input type="text" class="ctl" id="seedIn" inputmode="numeric" style="flex:1;text-align:right;font-variant-numeric:tabular-nums"><button type="button" class="text-btn" id="diceBtn">随机</button><label class="seed-lock" id="seedLockLbl" title="锁定种子：生成完成后不自动更换"><input type="checkbox" id="seedLock" aria-label="锁定随机种子"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="1"/><path class="lk-closed" d="M8 11V8a4 4 0 018 0v3"/><path class="lk-open" d="M8 11V8a4 4 0 017.7-1.5"/></svg></label></div>
+            <div class="v"><input type="text" class="ctl seed-input" id="seedIn" inputmode="numeric"><button type="button" class="text-btn" id="diceBtn">随机</button><label class="seed-lock" id="seedLockLbl" title="锁定种子：生成完成后不自动更换"><input type="checkbox" id="seedLock" aria-label="锁定随机种子"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="1"/><path class="lk-closed" d="M8 11V8a4 4 0 018 0v3"/><path class="lk-open" d="M8 11V8a4 4 0 017.7-1.5"/></svg></label></div>
           </div>
           <div class="prow">
             <span class="k">文件名前缀</span>
@@ -157,7 +157,7 @@
         </div>
 
         <!-- 高级参数 -->
-        <div class="sec" style="padding-bottom:8px;">
+        <div class="sec sec-tight">
           <button type="button" class="adv-toggle" id="advToggle" aria-expanded="false">
             <span>高级参数<em>Advanced</em></span>
             <svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg>
@@ -275,7 +275,7 @@
     </div>
     <div class="lora-mgr">
       <aside class="lora-presets">
-        <div class="lora-presets-head"><span>工作流预设</span><span id="wfPresetCount"></span><button type="button" class="link-btn" id="wfNewBtn" style="margin-left:auto">＋ 新建</button></div>
+        <div class="lora-presets-head"><span>工作流预设</span><span id="wfPresetCount"></span><button type="button" class="link-btn ml-auto" id="wfNewBtn">＋ 新建</button></div>
         <div class="wf-new-row hidden" id="wfNewRow">
           <select class="ctl" id="wfNewModel" aria-label="选择底模"></select>
           <span class="wf-new-hint" id="wfNewHint"></span>
@@ -290,7 +290,7 @@
       </aside>
       <section class="lora-editor">
         <div class="lora-editor-head">
-          <div style="min-width:0">
+          <div class="min-w-0">
             <b id="wfPresetName">—</b>
             <span id="wfPresetFile">—</span>
           </div>
@@ -485,7 +485,7 @@
 <div class="modal" id="paramsModal" role="dialog" aria-modal="true" aria-label="生成参数">
   <div class="modal-sheet params-sheet">
     <div class="modal-head">
-      <div style="min-width:0">
+      <div class="min-w-0">
         <span class="k">Parameters · 生成参数</span>
         <h2>生成参数<em>Snapshot</em></h2>
       </div>
