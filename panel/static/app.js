@@ -110,7 +110,8 @@
 
   var toastTimer = null;
   function closePopovers(){
-    closePopovers();
+    $("loraPop").classList.remove("show");
+    $("setPop").classList.remove("show");
   }
   function toast(msg){
     var t = $("toast");
