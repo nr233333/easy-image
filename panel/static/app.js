@@ -11,6 +11,7 @@
   ];
   var FAV_KEY = "panel_favorites_v1";
   var PRESET_KEY = "panel_preset_v1";
+  var DRAFT_KEY = "panel_studio_draft_v1";
   var THEME_KEY = "easyforme_theme";
   var GROUP_SUBS = {
     "Krea 2": "Krea 2 Turbo · 8 步 / CFG 1.0 · 13.1 GB",
@@ -114,6 +115,27 @@
     clearTimeout(toastTimer);
     toastTimer = setTimeout(function(){ t.classList.remove("show"); }, 3400);
   }
+  function copyText(text, okMsg){
+    if(!text){ toast("没有可复制的内容"); return; }
+    function fallback(){
+      var ta = document.createElement("textarea");
+      ta.value = text;
+      ta.style.cssText = "position:fixed;left:-9999px;top:0;opacity:0";
+      document.body.appendChild(ta);
+      ta.focus(); ta.select();
+      var ok = false;
+      try { ok = document.execCommand("copy"); } catch(e){ ok = false; }
+      document.body.removeChild(ta);
+      toast(ok ? (okMsg || "已复制") : "复制失败，请手动复制");
+    }
+    if(navigator.clipboard && navigator.clipboard.writeText){
+      navigator.clipboard.writeText(text).then(function(){
+        toast(okMsg || "已复制");
+      }, fallback);
+    } else {
+      fallback();
+    }
+  }
 
   function fetchJson(url, opts){
     return fetch(url, opts).then(function(res){
@@ -214,6 +236,7 @@
         ? "正在启动 ComfyUI…"
         : (state.comfyOnline ? "ComfyUI 在线" : "ComfyUI 离线");
       $("btnStartComfy").classList.toggle("hidden", state.comfyOnline || state.starting);
+      $("openComfy").classList.toggle("hidden", !state.comfyOnline);
       if(state.comfyOnline){
         conn.title = s.device || "";
         var r = s.running_count || 0, p = s.pending_count || 0;
@@ -228,6 +251,7 @@
       $("comfyStatus").classList.add("off");
       $("comfyStatusText").textContent = state.starting ? "正在启动 ComfyUI…" : "ComfyUI 离线";
       $("btnStartComfy").classList.toggle("hidden", state.starting);
+      $("openComfy").classList.add("hidden");
       $("queueState").textContent = "—";
     });
   }
@@ -248,6 +272,135 @@
       refreshStatus();
     });
   });
+
+  /* ---------- 创作台草稿（localStorage，关闭页面后恢复未保存的编辑） ---------- */
+  var draftTimer = null;
+  function loadDraft(){
+    try {
+      var d = JSON.parse(localStorage.getItem(DRAFT_KEY) || "null");
+      return d && typeof d === "object" ? d : null;
+    } catch(e){ return null; }
+  }
+  function writeDraftNow(){
+    clearTimeout(draftTimer);
+    if(!state.presetFile || !currentPreset()) return;
+    var d = {
+      v: 1,
+      modelGroup: state.modelGroup,
+      presetFile: state.presetFile,
+      prompt: $("promptBox").value,
+      negative: $("negBox").value,
+      negOn: $("negCheck").checked,
+      width: state.sizeW,
+      height: state.sizeH,
+      batch: state.batch,
+      seed: $("seedIn").value,
+      steps: state.steps,
+      cfg: state.cfg,
+      denoise: state.denoise,
+      prefix: $("prefixIn").value,
+      sampler_name: $("samplerSel").value,
+      scheduler: $("schedSel").value,
+      loras: state.loras.map(function(l){
+        return { lora_name: l.lora_name, strength_model: Number(l.strength_model) || 0, on: !!l.on };
+      })
+    };
+    try { localStorage.setItem(DRAFT_KEY, JSON.stringify(d)); } catch(e){}
+  }
+  function saveDraft(){
+    clearTimeout(draftTimer);
+    draftTimer = setTimeout(writeDraftNow, 250);
+  }
+  function clearDraft(){
+    clearTimeout(draftTimer);
+    try { localStorage.removeItem(DRAFT_KEY); } catch(e){}
+  }
+  window.addEventListener("pagehide", writeDraftNow);
+  window.addEventListener("beforeunload", writeDraftNow);
+
+  function applyDraftFields(d){
+    var p = currentPreset();
+    if(!p) return;
+    var f = p.fields;
+    if(typeof d.prompt === "string"){
+      $("promptBox").value = d.prompt;
+      $("promptCount").textContent = d.prompt.length + " / 20000";
+    }
+    if(f.negative){
+      if(typeof d.negative === "string") $("negBox").value = d.negative;
+      var negOn = d.negOn !== false;
+      $("negCheck").checked = negOn;
+      $("negWrap").classList.toggle("hidden", !negOn);
+      $("negHint").textContent = negOn ? "已启用" : "已关闭";
+    }
+    var w = parseInt(d.width, 10), h = parseInt(d.height, 10);
+    if(w > 0 && h > 0){
+      var sizeVal = w + "x" + h;
+      ensureOption($("sizeSel"), sizeVal, w + " × " + h);
+      setSize(sizeVal);
+    }
+    if(d.steps != null) setSteps(d.steps);
+    if(d.cfg != null) setCfg(d.cfg);
+    if(d.denoise != null) setDenoise(d.denoise);
+    if(d.seed != null && d.seed !== "") $("seedIn").value = d.seed;
+    if(d.batch != null) setBatch(d.batch);
+    if(typeof d.prefix === "string") $("prefixIn").value = d.prefix;
+    if(d.sampler_name){
+      ensureOption($("samplerSel"), d.sampler_name);
+      $("samplerSel").value = d.sampler_name;
+    }
+    if(d.scheduler){
+      ensureOption($("schedSel"), d.scheduler);
+      $("schedSel").value = d.scheduler;
+    }
+    if(Array.isArray(d.loras)){
+      var list = [];
+      d.loras.forEach(function(l){
+        if(!l || !l.lora_name || !loraExistsInLibrary(l.lora_name)) return;
+        var v = Number(l.strength_model) || 0;
+        list.push({
+          lora_name: l.lora_name,
+          strength_model: Math.max(-2, Math.min(2, Math.round(v * 100) / 100)),
+          on: l.on !== false
+        });
+      });
+      state.loras = list;
+      renderLoras();
+    }
+    saveDraft();
+  }
+  /* 草稿优先于默认底模/默认工作流；草稿缺失或失效时返回 false，走默认选择 */
+  function restoreDraft(d){
+    if(!d || typeof d !== "object") return false;
+    var group = d.modelGroup;
+    var file = d.presetFile;
+    var cur = file && file !== TEMP_PRESET_FILE ? presetByFile(file) : null;
+    var groupOk = !!group && modelGroupsList().indexOf(group) !== -1;
+    if(cur){
+      state.modelGroup = cur.group;
+      state.presetFile = cur.file;
+      renderModels();
+      renderPresetSelect();
+      $("presetSel").value = cur.file;
+      renderPreset();
+    } else if(groupOk && file === TEMP_PRESET_FILE && tempPresetForGroup(group)){
+      enterTempPreset(group);
+    } else if(groupOk && pickGroupPresetFile(group)){
+      var fallback = pickGroupPresetFile(group);
+      state.modelGroup = group;
+      state.presetFile = fallback;
+      renderModels();
+      renderPresetSelect();
+      $("presetSel").value = fallback;
+      renderPreset();
+    } else if(groupOk && tempPresetForGroup(group)){
+      enterTempPreset(group);
+    } else {
+      return false;
+    }
+    applyDraftFields(d);
+    return true;
+  }
 
   /* ---------- 底模与预设工作流 ---------- */
   function currentPreset(){
@@ -358,6 +511,7 @@
       enterTempPreset(group);
       return;
     }
+    clearDraft();
     state.tempPreset = null;
     state.presetFile = null;
     state.modelGroup = group || null;
@@ -388,6 +542,7 @@
       state.hiddenWorkflows = data.hidden_workflows || [];
       buildSamplerSelects();
       updateModelMeta();
+      if(restoreDraft(loadDraft())) return;
       return defaultModelGroup().then(function(defGroup){
         var file = null, group = null;
         if(defGroup && modelGroupsList().indexOf(defGroup) !== -1){
@@ -505,6 +660,7 @@
         } else {
           showNoPresetState(g);
         }
+        if(currentPreset()) saveDraft();
       });
       box.appendChild(b);
     });
@@ -533,6 +689,7 @@
     if(!this.value) return;
     state.presetFile = this.value;
     renderPreset();
+    saveDraft();
   });
 
   function renderPreset(){
@@ -584,7 +741,7 @@
     $("sizeMeta").textContent = (w && h) ? (w + " × " + h) : "—";
     updateGenNote();
   }
-  $("sizeSel").addEventListener("change", function(){ setSize(this.value); });
+  $("sizeSel").addEventListener("change", function(){ setSize(this.value); saveDraft(); });
 
   function setSteps(v){
     v = Math.max(1, Math.min(60, parseInt(v, 10) || 1));
@@ -617,7 +774,7 @@
     if(!Array.prototype.some.call(seg.children, function(b){ return parseInt(b.textContent, 10) === n; })){
       var nb = document.createElement("button");
       nb.type = "button"; nb.className = "seg-btn"; nb.textContent = String(n);
-      nb.addEventListener("click", function(){ setBatch(n); });
+      nb.addEventListener("click", function(){ setBatch(n); saveDraft(); });
       seg.appendChild(nb);
     }
     Array.prototype.forEach.call(seg.children, function(b){
@@ -660,10 +817,12 @@
         slider.disabled = !l.on;
         num.disabled = !l.on;
         updateLoraMeta();
+        saveDraft();
       });
       slider.addEventListener("input", function(){
         l.strength_model = parseFloat(this.value) || 0;
         num.value = l.strength_model.toFixed(2);
+        saveDraft();
       });
       num.addEventListener("change", function(){
         var v = parseFloat(this.value);
@@ -672,10 +831,12 @@
         l.strength_model = v;
         this.value = v.toFixed(2);
         slider.value = v;
+        saveDraft();
       });
       rm.addEventListener("click", function(){
         state.loras.splice(i, 1);
         renderLoras();
+        saveDraft();
       });
       slider.disabled = !l.on;
       num.disabled = !l.on;
@@ -709,6 +870,7 @@
       b.addEventListener("click", function(){
         state.loras.push({ lora_name: name, strength_model: 0.5, on: true });
         renderLoras();
+        saveDraft();
         pop.classList.remove("show");
       });
       pop.appendChild(b);
@@ -729,7 +891,13 @@
   /* ---------- 提示词 / 参数事件 ---------- */
   $("promptBox").addEventListener("input", function(){
     $("promptCount").textContent = this.value.length + " / 20000";
+    saveDraft();
   });
+  $("negBox").addEventListener("input", saveDraft);
+  $("prefixIn").addEventListener("input", saveDraft);
+  $("seedIn").addEventListener("input", saveDraft);
+  $("samplerSel").addEventListener("change", saveDraft);
+  $("schedSel").addEventListener("change", saveDraft);
   /* 把当前已启用 LoRA 的触发词补进提示词（逗号分隔，已有部分不重复插入） */
   function enabledLoraTriggers(){
     var parts = [];
@@ -768,15 +936,17 @@
   $("negCheck").addEventListener("change", function(){
     $("negWrap").classList.toggle("hidden", !this.checked);
     $("negHint").textContent = this.checked ? "已启用" : "已关闭";
+    saveDraft();
   });
-  $("stepsRange").addEventListener("input", function(){ setSteps(this.value); });
-  $("stepsNum").addEventListener("change", function(){ setSteps(this.value); });
-  $("cfgRange").addEventListener("input", function(){ setCfg(this.value); });
-  $("cfgNum").addEventListener("change", function(){ setCfg(this.value); });
-  $("denoiseRange").addEventListener("input", function(){ setDenoise(this.value); });
-  $("denoiseNum").addEventListener("change", function(){ setDenoise(this.value); });
+  $("stepsRange").addEventListener("input", function(){ setSteps(this.value); saveDraft(); });
+  $("stepsNum").addEventListener("change", function(){ setSteps(this.value); saveDraft(); });
+  $("cfgRange").addEventListener("input", function(){ setCfg(this.value); saveDraft(); });
+  $("cfgNum").addEventListener("change", function(){ setCfg(this.value); saveDraft(); });
+  $("denoiseRange").addEventListener("input", function(){ setDenoise(this.value); saveDraft(); });
+  $("denoiseNum").addEventListener("change", function(){ setDenoise(this.value); saveDraft(); });
   $("diceBtn").addEventListener("click", function(){
     $("seedIn").value = Math.floor(Math.random() * 2147483647);
+    saveDraft();
   });
   function applySeedLock(){
     var on = state.prefs.lock_seed === "1";
@@ -808,7 +978,7 @@
   });
 
   /* ---------- 画廊与当前作品 ---------- */
-  var pickMode = null;      // "compare" | "delete" | null：近期作品多选模式
+  var pickMode = null;      // "compare" | "delete" | "fav" | "download" | null：近期作品多选模式
   var pickSel = [];
   var hiddenImagesShow = false;
 
@@ -898,6 +1068,7 @@
         ? "没有找到匹配「" + state.searchQuery + "」的作品"
         : (state.worksFilter === "fav" ? "还没有收藏作品 — 悬停图片点击 ♡ 即可收藏" : "还没有作品，先在左侧生成第一张吧");
       box.innerHTML = '<div class="works-empty">' + esc(msg) + '</div>';
+      updatePickBar();
       return;
     }
     list.forEach(function(g){
@@ -911,6 +1082,10 @@
         badge = '<span class="cmp-badge' + (selIdx >= 0 ? " on" : "") + '">' + (selIdx >= 0 ? (selIdx + 1) : "") + '</span>';
       } else if(pickMode === "delete"){
         badge = '<span class="cmp-badge' + (selIdx >= 0 ? " on" : "") + '">' + (selIdx >= 0 ? "✓" : "") + '</span>';
+      } else if(pickMode === "fav"){
+        badge = '<span class="cmp-badge' + (selIdx >= 0 ? " on" : "") + '">' + (selIdx >= 0 ? "♥" : "") + '</span>';
+      } else if(pickMode === "download"){
+        badge = '<span class="cmp-badge' + (selIdx >= 0 ? " on" : "") + '">' + (selIdx >= 0 ? "↓" : "") + '</span>';
       }
       var upLvl = Number(g.upscale_max) || 0;
       var upBtns = "";
@@ -998,6 +1173,16 @@
       delBtn.classList.toggle("on", pickMode === "delete");
       delBtn.textContent = pickMode === "delete" ? "退出批量" : "批量删除";
     }
+    var favBtn = $("batchFavBtn");
+    if(favBtn){
+      favBtn.classList.toggle("on", pickMode === "fav");
+      favBtn.textContent = pickMode === "fav" ? "退出批量" : "批量收藏";
+    }
+    var dlBtn = $("batchDlBtn");
+    if(dlBtn){
+      dlBtn.classList.toggle("on", pickMode === "download");
+      dlBtn.textContent = pickMode === "download" ? "退出批量" : "批量下载";
+    }
     var bar = $("compareBar");
     if(!bar) return;
     bar.classList.toggle("hidden", !pickMode);
@@ -1010,6 +1195,18 @@
       go.textContent = "开始对比";
       go.classList.remove("danger");
       go.disabled = pickSel.length < 2;
+    } else if(pickMode === "fav"){
+      $("compareBarText").textContent = "已选 " + pickSel.length + " 张";
+      if(hint) hint.textContent = "点击图片选择要收藏的作品，可多选";
+      go.textContent = "收藏所选";
+      go.classList.remove("danger");
+      go.disabled = pickSel.length < 1;
+    } else if(pickMode === "download"){
+      $("compareBarText").textContent = "已选 " + pickSel.length + " 张";
+      if(hint) hint.textContent = "点击图片选择要下载的作品，可多选（打包为 ZIP）";
+      go.textContent = "下载所选";
+      go.classList.remove("danger");
+      go.disabled = pickSel.length < 1;
     } else {
       $("compareBarText").textContent = "已选 " + pickSel.length + " 张";
       if(hint) hint.textContent = "点击图片选择要删除的作品，可多选";
@@ -1032,7 +1229,13 @@
     pickSel = [];
     renderWorks();
     updatePickBar();
-    toast(mode === "compare" ? "点击图片选择要对比的作品（2–4 张）" : "点击图片选择要删除的作品，可多选");
+    var tips = {
+      compare: "点击图片选择要对比的作品（2–4 张）",
+      delete: "点击图片选择要删除的作品，可多选",
+      fav: "点击图片选择要收藏的作品，可多选",
+      download: "点击图片选择要下载的作品，可多选"
+    };
+    toast(tips[mode] || tips.compare);
   }
   function togglePickMode(mode){
     if(pickMode === mode) exitPickMode();
@@ -1103,6 +1306,54 @@
     saveFavorites();
     renderWorks();
   }
+  function applyBatchFavorite(){
+    if(pickMode !== "fav" || !pickSel.length) return;
+    var names = pickSel.slice();
+    names.forEach(function(n){ state.favorites.add(n); });
+    saveFavorites();
+    resetPick();
+    renderWorks();
+    toast("已收藏 " + names.length + " 张作品");
+  }
+  function downloadSelectedZip(){
+    if(pickMode !== "download" || !pickSel.length) return;
+    var names = pickSel.slice();
+    var go = $("compareGoBtn");
+    go.disabled = true;
+    go.textContent = "打包中…";
+    fetch("/api/images_zip", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ names: names })
+    }).then(function(res){
+      if(!res.ok){
+        return res.text().then(function(t){
+          var m = "下载失败（HTTP " + res.status + "）";
+          try { var j = JSON.parse(t); if(j && j.error) m = j.error; } catch(e){}
+          throw new Error(m);
+        });
+      }
+      var cd = res.headers.get("Content-Disposition") || "";
+      var m = /filename="?([^";]+)"?/.exec(cd);
+      var fname = m ? m[1] : "EasyImage.zip";
+      return res.blob().then(function(blob){
+        var url = URL.createObjectURL(blob);
+        var a = document.createElement("a");
+        a.href = url;
+        a.download = fname;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(function(){ URL.revokeObjectURL(url); }, 5000);
+        resetPick();
+        renderWorks();
+        toast("已下载 " + names.length + " 张作品的压缩包");
+      });
+    }).catch(function(err){
+      toast("下载失败：" + (err.message || "未知错误"));
+      updatePickBar();
+    });
+  }
 
   function syncWorksFilterUi(){
     Array.prototype.forEach.call($("worksFilter").querySelectorAll("button[data-f]"), function(x){
@@ -1111,6 +1362,8 @@
   }
   $("compareStartBtn").addEventListener("click", function(){ togglePickMode("compare"); });
   $("batchDelBtn").addEventListener("click", function(){ togglePickMode("delete"); });
+  $("batchFavBtn").addEventListener("click", function(){ togglePickMode("fav"); });
+  $("batchDlBtn").addEventListener("click", function(){ togglePickMode("download"); });
   $("worksFilter").addEventListener("click", function(ev){
     var b = ev.target.closest("button");
     if(!b) return;
@@ -1131,6 +1384,14 @@
     if(pickMode === "delete"){
       if(!pickSel.length) return;
       openImageDeleteConfirm(pickSel.slice());
+      return;
+    }
+    if(pickMode === "fav"){
+      applyBatchFavorite();
+      return;
+    }
+    if(pickMode === "download"){
+      downloadSelectedZip();
       return;
     }
     startCompare();
@@ -1566,6 +1827,7 @@
             if(state.loras.some(function(l){ return loraKey(l.lora_name) === key; })){
               state.loras = state.loras.filter(function(l){ return loraKey(l.lora_name) !== key; });
               renderLoras();
+              saveDraft();
             }
             delete state.loraNames[key];
             delete state.loraNotes[key];
@@ -1816,6 +2078,7 @@
     }
     closePromptModal();
     window.scrollTo({ top: 0, behavior: "smooth" });
+    saveDraft();
     toast("已填入提示词" + note);
   }
   function savePromptFromEditor(){
@@ -2645,6 +2908,7 @@
     navBase = "create";
     setNavActive("create");
     window.scrollTo({ top: 0, behavior: "smooth" });
+    saveDraft();
     toast("已把生成参数放到创作台" + (notes.length ? "（" + notes.join("；") + "）" : ""));
   }
   function paramsVal(v){
@@ -2673,7 +2937,9 @@
     var prompt = p.prompt || "";
     var neg = p.negative;
     var h = '<div class="params-sec">';
-    h += '<div class="params-sec-title">提示词<em>Prompt</em>' + (p.from_metadata ? '<span class="lib-tag">PNG 元数据</span>' : '') + '</div>';
+    h += '<div class="params-sec-title">提示词<em>Prompt</em>' + (p.from_metadata ? '<span class="lib-tag">PNG 元数据</span>' : '');
+    if(prompt) h += '<button type="button" class="text-btn params-copy-btn" data-copy-prompt title="复制提示词">复制</button>';
+    h += '</div>';
     h += '<div class="params-prompt">' + (prompt ? esc(prompt) : '<span class="dim">（空）</span>') + '</div>';
     if(neg !== null && neg !== undefined){
       h += '<div class="params-sub">负向提示词</div>';
@@ -2749,6 +3015,13 @@
   $("paramsClose").addEventListener("click", closeParamsModal);
   $("paramsModal").addEventListener("click", function(ev){
     if(ev.target === this) closeParamsModal();
+  });
+  $("paramsBody").addEventListener("click", function(ev){
+    var btn = ev.target.closest("[data-copy-prompt]");
+    if(!btn) return;
+    var sec = btn.closest(".params-sec");
+    var box = sec ? sec.querySelector(".params-prompt:not(.neg)") : null;
+    copyText(box ? box.textContent : "", "已复制提示词");
   });
   $("paramsApplyBtn").addEventListener("click", function(){
     var snap = generationParamsOf(state.paramsItem);
@@ -2831,8 +3104,7 @@
       ["降噪", function(p){ return paramsVal(p.denoise); }],
       ["种子", function(p){ return paramsVal(p.seed); }],
       ["每版张数", function(p){ return paramsVal(p.batch); }],
-      ["保存前缀", function(p){ return p.prefix || "—"; }],
-      ["LoRA 链", function(p){ return cmpLoraRaw(p) || "未加载 LoRA"; }]
+      ["保存前缀", function(p){ return p.prefix || "—"; }]
     ];
     var h = '<div class="cmp-table-wrap"><table class="cmp-table"><thead><tr><th>参数</th>';
     items.forEach(function(it, i){
@@ -2849,6 +3121,32 @@
       h += '</tr>';
     });
     h += '</tbody></table></div>';
+
+    function cmpLoraListHtml(p){
+      if(!p.loras || !p.loras.length) return '<div class="cmp-lora-empty">未加载 LoRA</div>';
+      return p.loras.map(function(l, i){
+        var display = loraDisplay(l.lora_name);
+        var full = shortLora(l.lora_name);
+        var tip = (display !== full ? display + " · " : "") + l.lora_name;
+        return '<div class="cmp-lora-row" title="' + esc(tip) + '">' +
+          '<span class="idx">' + pad2(i + 1) + '</span>' +
+          '<span class="nm">' + esc(display) + '</span>' +
+          '<em>× ' + Number(l.strength_model).toFixed(2) + '</em></div>';
+      }).join("");
+    }
+    var loraKeys = items.map(function(it){
+      return it.params ? cmpLoraRaw(it.params) : "\u0000missing";
+    });
+    var loraDiff = loraKeys.some(function(k){ return k !== loraKeys[0]; });
+    h += '<div class="cmp-prompts cmp-loras' + (loraDiff ? " diff" : "") + '">' +
+      '<div class="cmp-prompts-title">LoRA 链<em>LoRA Chain</em></div>' +
+      '<div class="cmp-prompt-grid" style="--cmp-cols:' + items.length + '">';
+    items.forEach(function(it, i){
+      var loraBd = it.params ? cmpLoraListHtml(it.params) : '<div class="cmp-lora-empty">无参数记录</div>';
+      h += '<div class="cmp-prompt-card"><div class="hd" title="' + esc(it.name) + '"><span class="no">' + pad2(i + 1) + '</span>' + esc(stem(it.name)) + '</div>' +
+        '<div class="bd">' + loraBd + '</div></div>';
+    });
+    h += '</div></div>';
 
     function promptsSection(title, en, getVal, skipIfAllNull){
       var raw = items.map(function(it){
@@ -3114,6 +3412,10 @@
     $("genBar").style.width = "0%";
     clearArtProgress();
   }
+  function clearServerJob(jobId){
+    if(!jobId) return;
+    postJson("/api/job_clear", { id: jobId }).catch(function(){});
+  }
 
   function startJob(kind, requestPromise, totalSteps, opts){
     opts = opts || {};
@@ -3126,7 +3428,7 @@
     setArtProgress(kind === "upscale" ? "放大中…" : "提交中…", 0, 0);
     requestPromise.then(function(res){
       var job = {
-        kind: kind, promptId: res.prompt_id, total: totalSteps || 0, timers: [],
+        kind: kind, promptId: res.prompt_id, jobId: opts.jobId || res.job_id || res.prompt_id, total: totalSteps || 0, timers: [],
         split: opts.split || null, onDone: opts.onDone || null,
         t0: Date.now(), stepValue: null, stepMax: 0, stepTs: null, warnKind: null, interrupting: false,
         stepLimit: stepLimitSec(), imageLimit: imageLimitSec()
@@ -3148,6 +3450,7 @@
     var t0 = Date.now();
     var hardMs = Math.max(45 * 60 * 1000, (job.imageLimit + 900) * 1000);
     function fail(message){
+      clearServerJob(job.jobId);
       finishJobUi();
       if(job.onDone) job.onDone({ ok: false, message: message });
       else { toast(message); refreshStatus(); }
@@ -3218,6 +3521,7 @@
     else if(interrupted) failMsg = "任务已中断" + durText;
     else if(!status.completed || !images.length) failMsg = "任务结束但没有输出图片" + (status.status_str ? "（" + status.status_str + "）" : "");
     if(failMsg){
+      clearServerJob(job.jobId);
       if(job.onDone) job.onDone({ ok: false, message: failMsg });
       else { toast(failMsg); refreshStatus(); }
       return;
@@ -3233,9 +3537,11 @@
       job.onDone({ ok: true, images: images, seconds: dur });
       return;
     }
+    clearServerJob(job.jobId);
     toast((job.kind === "upscale" ? "放大完成：" : "生成完成：") + images[0] + durText);
     if(job.kind === "generate" && state.prefs.lock_seed !== "1"){
       $("seedIn").value = Math.floor(Math.random() * 2147483647);
+      saveDraft();
     }
     loadGallery();
     refreshStatus();
@@ -3292,56 +3598,179 @@
     startSplitGenerate(p, edits, total);
   });
 
-  /* 每图一进程：按每版张数逐张串行，每张提交前先重启 ComfyUI，种子依次 +1 */
-  function startSplitGenerate(p, edits, total){
-    var count = Math.max(1, Number(edits.batch) || 1);
-    var baseSeed = Number(edits.seed) || 0;
-    var index = 0;
-    function stage(label){
-      state.busy = true;
-      $("genBtn").disabled = true;
-      $("genLabel").textContent = label;
-      $("genBar").classList.add("indeterminate");
-      $("genBar").style.width = "";
-      setArtProgress(label, 0, 0);
+  /* 每图一进程：按每版张数逐张串行，每张提交前先重启 ComfyUI，种子依次 +1；批次计划存后端以便刷新后续跑 */
+  function splitStage(label){
+    state.busy = true;
+    $("genBtn").disabled = true;
+    $("genLabel").textContent = label;
+    $("genBar").classList.add("indeterminate");
+    $("genBar").style.width = "";
+    setArtProgress(label, 0, 0);
+  }
+  function splitRequestBody(plan, index){
+    var e = {};
+    Object.keys(plan.edits || {}).forEach(function(k){ e[k] = plan.edits[k]; });
+    e.batch = 1;
+    e.seed = (Number(plan.edits && plan.edits.seed) || 0) + index - 1;
+    var body = { client_id: state.clientId, edits: e };
+    if(plan.file) body.file = plan.file;
+    else body.group = plan.group;
+    body.job = {
+      id: plan.batchId,
+      total: plan.total || 0,
+      split: { index: index, count: plan.count },
+      plan: {
+        file: plan.file || null,
+        group: plan.group || null,
+        edits: plan.edits || {},
+        total: plan.total || 0,
+        count: plan.count,
+        batchId: plan.batchId
+      }
+    };
+    return body;
+  }
+  function splitDone(plan, index, res){
+    if(!res.ok){
+      clearServerJob(plan.batchId);
+      toast(res.message);
+      refreshStatus();
+      return;
     }
-    function step(){
-      if(index >= count) return;
-      index++;
-      var suffix = count > 1 ? (" " + index + " / " + count) : "";
-      stage("重启 ComfyUI" + suffix + "…");
-      postJson("/api/comfy/restart", {}).then(function(){
-        var e = {};
-        Object.keys(edits).forEach(function(k){ e[k] = edits[k]; });
-        e.batch = 1;
-        e.seed = baseSeed + index - 1;
-        refreshStatus();
-        startJob("generate", generateRequest(p, e), total, {
-          split: { index: index, count: count },
-          onDone: function(res){
-            if(!res.ok){
-              toast(res.message);
-              refreshStatus();
-              return;
-            }
-            if(index < count){
-              step();
-              return;
-            }
-            if(state.prefs.lock_seed !== "1"){
-              $("seedIn").value = Math.floor(Math.random() * 2147483647);
-            }
-            toast("生成完成：" + res.images[0] + (res.seconds == null ? "" : "（用时 " + fmtDur(res.seconds) + "）"));
-            refreshStatus();
-          }
-        });
-      }).catch(function(err){
-        finishJobUi();
-        toast("生成失败：重启 ComfyUI 失败：" + (err.message || "未知错误"));
-        refreshStatus();
+    if(index < plan.count){
+      submitSplitStep(plan, index + 1);
+      return;
+    }
+    clearServerJob(plan.batchId);
+    if(state.prefs.lock_seed !== "1"){
+      $("seedIn").value = Math.floor(Math.random() * 2147483647);
+      saveDraft();
+    }
+    toast("生成完成：" + res.images[0] + (res.seconds == null ? "" : "（用时 " + fmtDur(res.seconds) + "）"));
+    refreshStatus();
+  }
+  function submitSplitStep(plan, index){
+    if(index > plan.count) return;
+    var suffix = plan.count > 1 ? (" " + index + " / " + plan.count) : "";
+    splitStage("重启 ComfyUI" + suffix + "…");
+    postJson("/api/comfy/restart", {}).then(function(){
+      refreshStatus();
+      startJob("generate", postJson("/api/generate", splitRequestBody(plan, index)), plan.total, {
+        split: { index: index, count: plan.count },
+        jobId: plan.batchId,
+        onDone: function(res){ splitDone(plan, index, res); }
       });
+    }).catch(function(err){
+      clearServerJob(plan.batchId);
+      finishJobUi();
+      toast("生成失败：重启 ComfyUI 失败：" + (err.message || "未知错误"));
+      refreshStatus();
+    });
+  }
+  function startSplitGenerate(p, edits, total){
+    var plan = {
+      file: p.temp ? null : (p.file || null),
+      group: p.temp ? (p.group || null) : null,
+      edits: edits,
+      total: total || 0,
+      count: Math.max(1, Number(edits.batch) || 1),
+      batchId: makeClientId()
+    };
+    submitSplitStep(plan, 1);
+  }
+
+  /* ---------- 刷新/重开页面后恢复未完成的任务 ---------- */
+  function splitPlanFromJob(jobRec){
+    var meta = jobRec.meta || {};
+    var raw = meta.plan || {};
+    return {
+      file: raw.file || null,
+      group: raw.group || null,
+      edits: raw.edits || {},
+      total: Number(raw.total) || Number(jobRec.total) || 0,
+      count: Math.max(1, Number(raw.count) || 1),
+      batchId: raw.batchId || jobRec.id
+    };
+  }
+  function buildResumedJob(jobRec){
+    var meta = jobRec.meta || {};
+    var split = (meta.split && meta.plan) ? {
+      index: Math.max(1, Number(meta.split.index) || 1),
+      count: Math.max(1, Number(meta.split.count) || 1)
+    } : null;
+    var plan = split ? splitPlanFromJob(jobRec) : null;
+    var job = {
+      kind: jobRec.kind === "upscale" ? "upscale" : "generate",
+      promptId: jobRec.prompt_id,
+      jobId: jobRec.id || jobRec.prompt_id,
+      total: Number(jobRec.total) || 0,
+      timers: [],
+      split: split,
+      onDone: null,
+      t0: (Number(jobRec.created_at) || Date.now() / 1000) * 1000,
+      stepValue: null, stepMax: 0, stepTs: null, warnKind: null, interrupting: false,
+      stepLimit: stepLimitSec(), imageLimit: imageLimitSec()
+    };
+    if(split && plan){
+      var index = split.index;
+      job.onDone = function(res){ splitDone(plan, index, res); };
     }
-    step();
+    return job;
+  }
+  function resumeActiveJob(){
+    return fetchJson("/api/active_job").then(function(data){
+      var rec = data && data.job;
+      if(!rec) return;
+      var st = data.state;
+      if(st === "lost"){
+        toast("上次的任务已中断或丢失");
+        refreshStatus();
+        return;
+      }
+      if(st === "finished"){
+        if(state.prefs.lock_seed !== "1"){
+          $("seedIn").value = Math.floor(Math.random() * 2147483647);
+          saveDraft();
+        }
+        loadGallery();
+        refreshStatus();
+        toast("上次的批量生成已结束");
+        return;
+      }
+      if(st === "step_done"){
+        var meta = rec.meta || {};
+        var split = meta.split || {};
+        var plan = splitPlanFromJob(rec);
+        var nextIndex = (Number(split.index) || 0) + 1;
+        if(nextIndex >= 1 && nextIndex <= plan.count){
+          submitSplitStep(plan, nextIndex);
+        } else {
+          clearServerJob(rec.id);
+        }
+        return;
+      }
+      if(st === "running"){
+        var job = buildResumedJob(rec);
+        state.busy = true;
+        $("genBtn").disabled = true;
+        $("genBar").classList.add("indeterminate");
+        $("genBar").style.width = "";
+        setArtProgress(job.kind === "upscale" ? "放大中…" : "生成中…", 0, 0);
+        state.activeJob = job;
+        $("queueState").textContent = "运行中 1";
+        renderJobProgress(job);
+        waitForJob(job);
+        return;
+      }
+      if(st === "done" && data.record){
+        var doneJob = buildResumedJob(rec);
+        state.busy = true;
+        $("genBtn").disabled = true;
+        handleJobDone(doneJob, data.record);
+      }
+    }).catch(function(err){
+      console.warn("查询未完成任务失败", err);
+    });
   }
 
   /* ---------- 放大 ---------- */
@@ -3497,7 +3926,7 @@
       b.type = "button";
       b.className = "seg-btn" + (n === 1 ? " on" : "");
       b.textContent = String(n);
-      b.addEventListener("click", function(){ setBatch(n); });
+      b.addEventListener("click", function(){ setBatch(n); saveDraft(); });
       seg.appendChild(b);
     });
     loadServerState().then(function(){
@@ -3505,6 +3934,7 @@
       loadPresets();
       loadGallery();
       refreshStatus();
+      resumeActiveJob();
       setInterval(refreshStatus, 5000);
     });
   })();

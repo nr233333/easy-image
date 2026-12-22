@@ -6,7 +6,11 @@ cd /d "%~dp0"
 
 set "PY="
 set "PY_ARGS="
+set "PY_DIR=%~dp0python"
+
 if exist "%~dp0ComfyUI\.venv\Scripts\python.exe" set "PY=%~dp0ComfyUI\.venv\Scripts\python.exe"
+if defined PY goto have_python
+if exist "%PY_DIR%\python.exe" set "PY=%PY_DIR%\python.exe"
 if defined PY goto have_python
 
 python -c "import sys; raise SystemExit(0 if sys.version_info >= (3, 10) else 1)" >nul 2>&1
@@ -21,17 +25,90 @@ if not errorlevel 1 (
   goto have_python
 )
 
-echo [Easy Image] Êú™ÊâæÂà∞ÂèØÁî®ÁöÑ Python 3 ÁéØÂ¢É„ÄÇ
-echo ËØ∑ÂÖàÂÆâË£Ö ComfyUIÔºàËá™Â∏¶ .venvÔºâÔºåÊàñÂÆâË£Ö Python 3.10+Ôºöhttps://www.python.org/downloads/
-pause
-exit /b 1
+echo [Easy Image] Œ¥’“µΩø…”√µƒ Python 3 ª∑æ≥°£
+set "ANS="
+set /p "ANS= «∑Òœ¬‘ÿ±„–Ø∞Ê Python 3.12 µΩ±æƒø¬º python\ £ø[y/N] "
+if /i not "%ANS%"=="y" (
+  echo “—»°œ˚°£ø… ÷∂Ø∞≤◊∞ Python 3.10+£∫https://www.python.org/downloads/
+  pause
+  exit /b 1
+)
+call :install_portable
+if errorlevel 1 (
+  pause
+  exit /b 1
+)
+set "PY=%PY_DIR%\python.exe"
+set "PY_ARGS="
 
 :have_python
-rem ComfyUI ÁöÑ .venv Â≠òÂú®‰∏î 8188 Êú™ÁõëÂê¨Êó∂ÔºåÂÖàÂú®ÊúÄÂ∞èÂåñÁ™óÂè£ÂêØÂä®ÂÆÉ
-if not exist "%~dp0ComfyUI\.venv\Scripts\python.exe" goto start_panel
+if not exist "%~dp0ComfyUI\main.py" (
+  echo [Easy Image] Œ¥ºÏ≤‚µΩ ComfyUI£®ComfyUI\main.py ≤ª¥Ê‘⁄£©£¨Ω´“‘¿Îœﬂƒ£ Ω∆Ù∂Ø√Ê∞Â°£
+  goto start_panel
+)
+if not exist "%~dp0ComfyUI\.venv\Scripts\python.exe" (
+  echo [Easy Image] ºÏ≤‚µΩ ComfyUI£¨µ´»±…Ÿ ComfyUI\.venv\Scripts\python.exe£¨Œﬁ∑®◊‘∂Ø∆Ù∂Ø£¨√Ê∞ÂΩ´“‘¿Îœﬂƒ£ Ω∆Ù∂Ø°£
+  goto start_panel
+)
 netstat -ano -p TCP | findstr /R /C:":8188 .*LISTENING" >nul 2>&1
-if errorlevel 1 start "ComfyUI" /min /d "%~dp0ComfyUI" "%~dp0ComfyUI\.venv\Scripts\python.exe" main.py
+if not errorlevel 1 (
+  echo [Easy Image] ComfyUI “—‘⁄‘À––£∫http://127.0.0.1:8188
+  goto start_panel
+)
+echo [Easy Image] ’˝‘⁄∆Ù∂Ø ComfyUI£® ◊¥Œº”‘ÿø…ƒ‹–Ë“™“ª–© ±º‰£©...
+start "ComfyUI" /min /d "%~dp0ComfyUI" "%~dp0ComfyUI\.venv\Scripts\python.exe" main.py
+call :wait_port 8188 180
+if errorlevel 1 (
+  echo [Easy Image] ComfyUI ∆Ù∂Ø ß∞‹ªÚ≥¨ ±£¨«Î≤Èø¥◊Ó–°ªØµƒ ComfyUI ¥∞ø⁄£ª√Ê∞Â»‘ª·∆Ù∂Ø°£
+  goto start_panel
+)
+echo [Easy Image] ComfyUI ∆Ù∂Ø≥…π¶£∫http://127.0.0.1:8188
 
 :start_panel
+echo [Easy Image] ’˝‘⁄∆Ù∂Ø√Ê∞Â...
 "%PY%" %PY_ARGS% "%~dp0panel\server.py" --open %*
+if errorlevel 1 echo [Easy Image] √Ê∞Â∆Ù∂Ø ß∞‹ªÚ“Ï≥£ÕÀ≥ˆ£¨«Î≤Èø¥…œ√Êµƒ¥ÌŒÛ–≈œ¢°£
 pause
+exit /b 0
+
+:wait_port
+set "WAIT_PORT=%~1"
+set "WAIT_SEC=%~2"
+:wait_port_loop
+netstat -ano -p TCP | findstr /R /C:":%WAIT_PORT% .*LISTENING" >nul 2>&1
+if not errorlevel 1 exit /b 0
+if %WAIT_SEC% LEQ 0 exit /b 1
+set /a WAIT_SEC-=1
+ping -n 2 127.0.0.1 >nul
+goto wait_port_loop
+
+:install_portable
+echo [Easy Image] ’˝‘⁄œ¬‘ÿ±„–Ø∞Ê Python 3.12 µΩ python\ ...
+set "PY_URL=https://mirrors.huaweicloud.com/python/3.12.10/python-3.12.10-embed-amd64.zip"
+set "PY_URL_BACKUP=https://www.python.org/ftp/python/3.12.10/python-3.12.10-embed-amd64.zip"
+set "PY_ZIP=%~dp0temp\python-3.12.10-embed-amd64.zip"
+set "PS=%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe"
+set "CURL=%SystemRoot%\System32\curl.exe"
+if not exist "%~dp0temp" mkdir "%~dp0temp"
+if exist "%PY_ZIP%" del /q "%PY_ZIP%"
+if exist "%CURL%" goto install_portable_curl
+"%PS%" -NoProfile -Command "try { Invoke-WebRequest -Uri '%PY_URL%' -OutFile '%PY_ZIP%' -UseBasicParsing } catch { Invoke-WebRequest -Uri '%PY_URL_BACKUP%' -OutFile '%PY_ZIP%' -UseBasicParsing }"
+if errorlevel 1 goto install_portable_fail
+goto install_portable_extract
+:install_portable_curl
+"%CURL%" -fL --retry 2 --connect-timeout 20 --max-time 300 -o "%PY_ZIP%" "%PY_URL%"
+if errorlevel 1 "%CURL%" -fL --retry 2 --connect-timeout 20 --max-time 300 -o "%PY_ZIP%" "%PY_URL_BACKUP%"
+if errorlevel 1 goto install_portable_fail
+:install_portable_extract
+if exist "%PY_DIR%" rmdir /s /q "%PY_DIR%"
+mkdir "%PY_DIR%"
+"%PS%" -NoProfile -Command "Expand-Archive -LiteralPath '%PY_ZIP%' -DestinationPath '%PY_DIR%' -Force"
+if not exist "%PY_DIR%\python.exe" goto install_portable_fail
+del /q "%PY_ZIP%"
+echo [Easy Image] ±„–Ø∞Ê Python ∞≤◊∞≥…π¶£∫python\python.exe
+exit /b 0
+:install_portable_fail
+if exist "%PY_ZIP%" del /q "%PY_ZIP%"
+echo [Easy Image] ±„–Ø∞Ê Python œ¬‘ÿªÚΩ‚—π ß∞‹£¨«ÎºÏ≤ÈÕ¯¬Á∫Û÷ÿ ‘°£
+echo “≤ø…“‘ ÷∂Ø∞≤◊∞ Python 3.10+£∫https://www.python.org/downloads/
+exit /b 1

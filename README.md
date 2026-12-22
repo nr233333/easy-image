@@ -29,6 +29,7 @@ Easy Image 是一个运行在本机的 ComfyUI 网页控制台，面向 **Krea 2
 │  ├─ static/             前端页面（HTML / CSS / JS）
 │  └─ data/panel.db       运行时自动生成的数据库（收藏、设置、提示词库等）
 ├─ workflows/             工作流预设（*_api.json，API 格式），含示例
+├─ python/               可选：启动脚本下载的便携版 Python（git 忽略）
 ├─ ComfyUI/               自行安装的 ComfyUI
 │  └─ models/
 │     ├─ diffusion_models/
@@ -157,49 +158,13 @@ Sylphiette-k2-01_c1-st5000.safetensors                       046EA287944322D8D4D
 
 ### 6. 启动面板
 
-在仓库根目录新建 `启动EI面板.bat`（此 bat 也随仓库提供）：
+仓库根目录自带 `启动EI面板.bat`，双击后：
 
-```bat
-@echo off
-setlocal
-set "PYTHONUTF8=1"
-set "HIP_VISIBLE_DEVICES=1"
-cd /d "%~dp0"
+1. **查找 Python**：依次使用 `ComfyUI/.venv` → `python/`（便携版）→ 系统 `python` / `py -3`（要求 3.10+）。都找不到时会询问是否下载便携版 Python 3.12 到 `python/`（约 11 MB，先试华为云镜像，失败回退 python.org）；输入 `y` 自动下载解压，输入其他则退出并显示手动安装链接。
+2. **检查并启动 ComfyUI**：没有 `ComfyUI\main.py` 或 `.venv` 时提示“未检测到 ComfyUI”，以离线模式启动面板；已在运行则提示“已在运行”；未运行时最小化启动并等待 8188 就绪，显示“ComfyUI 启动成功”或失败/超时提示。
+3. **启动面板**：控制台输出“面板启动成功：http://127.0.0.1:8765/（已自动打开浏览器）”。没装 ComfyUI 但电脑有 Python 时同样可以打开面板页面（状态显示离线）。
 
-set "PY="
-set "PY_ARGS="
-if exist "%~dp0ComfyUI\.venv\Scripts\python.exe" set "PY=%~dp0ComfyUI\.venv\Scripts\python.exe"
-if defined PY goto have_python
-
-python -c "import sys; raise SystemExit(0 if sys.version_info >= (3, 10) else 1)" >nul 2>&1
-if not errorlevel 1 (
-  set "PY=python"
-  goto have_python
-)
-py -3 -c "import sys; raise SystemExit(0 if sys.version_info >= (3, 10) else 1)" >nul 2>&1
-if not errorlevel 1 (
-  set "PY=py"
-  set "PY_ARGS=-3"
-  goto have_python
-)
-
-echo [Easy Image] 未找到可用的 Python 3 环境。
-echo 请先安装 ComfyUI（自带 .venv），或安装 Python 3.10+：https://www.python.org/downloads/
-pause
-exit /b 1
-
-:have_python
-if not exist "%~dp0ComfyUI\.venv\Scripts\python.exe" goto start_panel
-netstat -ano -p TCP | findstr /R /C:":8188 .*LISTENING" >nul 2>&1
-if errorlevel 1 start "ComfyUI" /min /d "%~dp0ComfyUI" "%~dp0ComfyUI\.venv\Scripts\python.exe" main.py
-
-:start_panel
-"%PY%" %PY_ARGS% "%~dp0panel\server.py" --open %*
-pause
-```
-
-双击后会先找 Python：优先 `ComfyUI/.venv`，其次系统 `python` / `py -3`（要求 3.10+）。如果 ComfyUI 的 `.venv` 存在且 8188 未监听，会先在最小化窗口启动 ComfyUI，再启动面板并打开浏览器；没装 ComfyUI 但有系统 Python 时仍可打开面板页面（状态显示离线）。电脑完全没有 Python 时会给出安装提示，无法启动面板服务（可安装 Python 3.10+ 或 ComfyUI，或以后使用打包后的可执行文件）。`HIP_VISIBLE_DEVICES=1` 适用于作者的 AMD 环境（其他环境请手动启动 ComfyUI 并删除该行或改为你的设备编号）。
-
+> 便携版 Python 保存在 `python/`，已加入 `.gitignore`，不含 tkinter，但面板后端只需要标准库，功能不受影响。`HIP_VISIBLE_DEVICES=1` 适用于作者的 AMD 环境（其他环境请手动启动 ComfyUI 并删除该行或改为你的设备编号）。
 
 也可以直接启动面板服务。确认 ComfyUI 已启动（或在面板里手动点「启动」，见上文说明），然后在 `<工作目录>` 执行：
 

@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import argparse
 import base64
+import io
 import json
 import mimetypes
 import os
@@ -33,6 +34,7 @@ import urllib.parse
 import urllib.request
 import uuid
 import webbrowser
+import zipfile
 import zlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -48,6 +50,7 @@ INPUT_DIR = COMFY_DIR / "input"
 TEMP_DIR = ROOT / "temp"
 VENV_PYTHON = COMFY_DIR / ".venv" / "Scripts" / "python.exe"
 DB_PATH = PANEL_DIR / "data" / "panel.db"
+JOB_TTL = 24 * 3600
 
 COMFY_URL = "http://127.0.0.1:8188"
 OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
@@ -81,10 +84,12 @@ PRESET_LABELS = {
 
 # LoRA 自定义显示名称的初始中文名（键为 models/loras 下的 posix 相对路径）；仅在 lora_names 表为空时写入
 DEFAULT_LORA_NAMES = {
+    "Krea2/K2-CG.safetensors": "数字 CG（K2-CG）",
     "Krea2/Krea_2_in_real_krea2_3320272_epoch_20.safetensors": "写实增强",
+    "Krea2/Mrpopo's retro anime_s050.safetensors": "复古动漫风格",
     "Krea2/ba_style_krea2_v1.safetensors": "BA 风格",
     "Krea2/detail_slider_krea2_loraholic.safetensors": "细节滑块",
-    "Krea2/fedor_bypass.safetensors": "Fedor 风格",
+    "Krea2/fedor_bypass.safetensors": "Fedor 过滤绕过",
     "Krea2/krea2-masterpieces-v51.safetensors": "杰作风格",
     "Krea2/krea2_auroraNostalgia(极光旧梦)-AURORAL-1.1.safetensors": "极光旧梦",
     "Krea2/m87_lora_v1.safetensors": "M87 风格",
@@ -92,29 +97,29 @@ DEFAULT_LORA_NAMES = {
     "Krea2/z3zz4-k2-4_c1-st5000.safetensors": "Z3ZZ4 风格",
     "MushokuTensei/Sylphiette-k2-01_c1-st5000.safetensors": "希露菲叶特 · Krea 2",
     "MushokuTensei/roxy-k2-01_c1-st5000.safetensors": "洛琪希 · Krea 2",
+    "WutheringWaves/Aemeath_Trio_Krea2_RAW_r32_2400.safetensors": "爱弥斯 · Krea 2（三形态）",
     "WutheringWaves/feixue_k2_2250.safetensors": "绯雪 · Krea 2",
-    "WutheringWaves/hiyuki_illustrious_v1.safetensors": "绯雪 · Illustrious",
     "WutheringWaves/hiyuki_wuwa_skin1_2d_lr15_step2000.safetensors": "绯雪 · 2D 皮肤",
-    "WutheringWaves/wuwa_changli_illustriousXL.safetensors": "长离 · Illustrious",
 }
 
 # LoRA 说明的初始内容（用途、使用方式与推荐权重）；仅在 lora_notes 表为空时写入
 DEFAULT_LORA_NOTES = {
-    "Krea2/Krea_2_in_real_krea2_3320272_epoch_20.safetensors": "写实化风格（Anime in Real）：把二次元线条往真实摄影质感拉，适合咖啡厅、街景等实景背景。触发词 Kani2reR（Civitai 页面另写作 Ani2rel，以文件元数据为准）。推荐权重 0.6–1.0（工作流 29 用 1.0）；与其他风格 LoRA 叠加时可适当降低。",
-    "Krea2/ba_style_krea2_v1.safetensors": "BA（蔚蓝档案）画风：明亮通透的二次元插画感，适合日常、制服类题材；无触发词，可选加 blue archive 等 tag。单用推荐 0.7–0.8，叠在配方里 0.3–0.6（工作流 29 用 0.4）。",
-    "Krea2/detail_slider_krea2_loraholic.safetensors": "细节滑块：滑块 LoRA，无触发词；增强衣料、发丝与背景的细节质感，不改变画风。权重可在 -2…+2 调节，常用 0.2–0.4（工作流用 0.3），过高容易显噪。",
-    "Krea2/fedor_bypass.safetensors": "Krea2 Bypass [Fedor]：过滤绕过类 LoRA（元数据：修改 diffusion_model.txtfusion.projector 的拒绝通道），不是画风 LoRA、无触发词；元数据建议 1.0–2.0 轻微、3.0–5.0 完全绕过。项目预设默认未启用。",
-    "Krea2/krea2-masterpieces-v51.safetensors": "杰作风格（Aesthetic Quality Modifiers - Masterpiece）：提升画面完成度与光影层次；Civitai 触发词 masterpiece、very aesthetic，作者建议提示词开头写 masterpiece, best quality, very aesthetic…。推荐权重 0.4–0.6（工作流 29 用 0.6）。",
-    "Krea2/krea2_auroraNostalgia(极光旧梦)-AURORAL-1.1.safetensors": "极光旧梦：低饱和、柔和光影的怀旧氛围风格，无需触发词，靠长段落提示词驱动；单独使用建议权重 1.0（1.0–1.5 光效更浓），叠在 8-LoRA 配方里 0.4–0.6（工作流 29 用 0.6）。",
-    "Krea2/m87_lora_v1.safetensors": "M87 风格（MGWR: M87）：通用审美增强 LoRA，无需触发词；增强构图、光影与质感，常作风格基底。推荐权重 0.4–0.5。",
-    "Krea2/rda v1.2.safetensors": "RDA 风格（真实细节二次元）：较真实的服装细节、皮肤与背景光影，无触发词；提示词尽量避开真实/照片类词，否则容易完全真实化。推荐权重 0.3–0.5（工作流 29 用 0.3）。",
-    "Krea2/z3zz4-k2-4_c1-st5000.safetensors": "Z3ZZ4 风格：精致细腻的二次元画风，适合人物立绘；无触发词（作者推荐 5000 步版本，即当前文件）。推荐权重 0.3–0.5（工作流 29 用 0.4）。",
+    "Krea2/K2-CG.safetensors": "数字 CG（Digital CG-K2）：厚涂写实 CG 质感 + 原创角色（白肤银发冷感少女、大翅膀、荆棘/星光光环、鎏金雕饰、透明薄纱长裙、柔焦与强光影）；无触发词，用外观描述词召唤，作者给出采样 Euler / CFG 1.0 / 8 步。推荐权重 0.8–1.0（作者未标注，先从 0.9 试）。",
+    "Krea2/Krea_2_in_real_krea2_3320272_epoch_20.safetensors": "写实化风格（Anime in Real）：把二次元角色放到真实摄影质感背景里（浅景深、虚化背景），适合实景街景/咖啡厅类场景；触发词 Kani2reR（Civitai 页面旧文写 Ani2rel，Krea 2 v2.0 以文件元数据 Kani2reR 为准）。推荐权重 0.6–1.0（工作流 29 用 1.0）；与其他风格 LoRA 叠加时可适当降低。",
+    "Krea2/Mrpopo's retro anime_s050.safetensors": "Mrpopo 复古动漫画风：强化老派 / 90 年代复古动画质感，触发词 retro。文件 _s050 为 0.5 强度烘焙版（权重与原版字节一致，alpha=0.5×rank 32），权重 1.0 即作者默认强度，想更浓可试 1.2–1.5；作者推荐搭配 kegant LoRA。",
+    "Krea2/ba_style_krea2_v1.safetensors": "BA（蔚蓝档案）画风：用 400+ 张 BA 官图训练的明亮通透二次元画风，适合日常、制服类题材；无触发词，可用 tag：blue archive、three quarter view、dark、red theme、warm colored、cold colored。作者建议权重 0.7–0.8（略降更好），叠在配方里 0.3–0.6（工作流 29 用 0.4）。",
+    "Krea2/detail_slider_krea2_loraholic.safetensors": "细节滑块（Slider LoRA）：无触发词；增强衣料、发丝与背景的细节质感，不改变画风。权重范围 -2…+2（负值减细节、画面更干净，正值加细节），常用 +0.2~+0.4（工作流 29 用 0.3），过高容易显噪。",
+    "Krea2/fedor_bypass.safetensors": "Krea2 Filter Bypass [Fedor]：过滤绕过类工具 LoRA（只改拒绝通道，不碰画风/人体先验），不是画风 LoRA、无触发词；作者用法：权重从 3–5 起，若强度 5 仍被拒可换 FilterBypass3。项目预设默认未启用。",
+    "Krea2/krea2-masterpieces-v51.safetensors": "杰作风格（Aesthetic Quality Modifiers - Masterpiece v5.1 Krea2）：提升画面完成度与美学质感；触发词 masterpiece、very aesthetic，作者建议质量词放提示词开头：masterpiece, best quality, very aesthetic, …。作者在版本说明中推荐 Turbo 底模权重 1.5；多 LoRA 配方里用 0.4–0.6（工作流 29 用 0.6）。",
+    "Krea2/krea2_auroraNostalgia(极光旧梦)-AURORAL-1.1.safetensors": "极光旧梦（AURORAL Nostalgia v1.1）：冷调暮光 + 暖调肤色的厚涂半写实光影增强风格（暖调定向光、金色轮廓光、柔和泛光与胶片颗粒），不改变角色与构图；无需触发词，靠长段落提示词驱动。作者推荐权重 1.0（0.8 更收敛，1.3–1.5 光效更浓、画廊样图用 1.5）；叠在 8-LoRA 配方里 0.4–0.6（工作流 29 用 0.6）。",
+    "Krea2/m87_lora_v1.safetensors": "M87 风格（MGWR: M87）：Krea 2 Turbo 的 early-preview 通用审美增强 LoRA，增强构图、电影感光影、柔和氛围与画面质感，不锁定具体题材或画风；无实际触发词（Civitai trainedWords 里的 --preview 只是预览占位，不需要写）。推荐权重 0.4–0.5。",
+    "Krea2/rda v1.2.safetensors": "真实细节二次元（Realistic details anime v1.2）：较真实的服装细节、皮肤与背景光影，画面偏暗；无触发词。可能让角色 LoRA / 底模自带的人物特征变弱或失效；作者推荐搭配 Detailer - beauty for Krea2，低步数（4/8 步降步 LoRA）可能模糊、加速节点可能肢体错误。提示词避免真实/照片类词，否则易完全真人化。推荐权重 0.3–0.5（工作流 29 用 0.3）。",
+    "Krea2/z3zz4-k2-4_c1-st5000.safetensors": "Z3ZZ4 风格（v1.0）：精致细腻的二次元画风，适合人物立绘；无触发词。作者推荐 5000 步版本（即当前文件，2000 步为备选；另有 v2.0/st6000 更新版）。推荐权重 0.3–0.5（工作流 29 用 0.4）。",
     "MushokuTensei/Sylphiette-k2-01_c1-st5000.safetensors": "《无职转生》希露菲叶特（Sylphiette）角色 LoRA（Krea 2 版）：触发词 sylphiette，提示词需写触发词并补发色、发型、服装等外观描述。示例权重 0.85（作者样例：10 步、CFG 1、euler / simple、1152×1920 或 1920×1080）；可与其他 Krea 2 风格 LoRA 叠用。",
     "MushokuTensei/roxy-k2-01_c1-st5000.safetensors": "《无职转生》洛琪希（Roxy Migurdia）角色 LoRA（Krea 2 版）：触发词 roxy，提示词需写触发词并补蓝发双麻花辫等外观描述。示例权重 0.9（作者样例：10 步、CFG 1、euler / simple、1152×1920，提示词以 masterpiece, best quality 开头）；可与其他 Krea 2 风格 LoRA 叠用。",
-    "WutheringWaves/feixue_k2_2250.safetensors": "《鸣潮》绯雪角色 LoRA（Krea 2 版）：无正式触发词，提示词可用 Feixue (Hiyuki) from Wuthering Waves 开头；可与 Krea2 风格 LoRA 叠加。推荐权重 0.95–1.0。",
-    "WutheringWaves/hiyuki_illustrious_v1.safetensors": "《鸣潮》绯雪角色 LoRA（Illustrious / SDXL 版）：触发词 hiyukiwuwa，配合绯雪角色外观 tag 使用。推荐权重 1.0（工作流 09/10 用 1.0）。",
-    "WutheringWaves/hiyuki_wuwa_skin1_2d_lr15_step2000.safetensors": "绯雪 2D 皮肤（Krea 2 版）：触发词 hiyuki_wuwa，偏平面立绘的皮肤风格 LoRA。推荐权重 0.6–0.9（工作流 18 用 0.9）；与 Krea2 风格 LoRA 叠加时注意总权重不要过高。",
-    "WutheringWaves/wuwa_changli_illustriousXL.safetensors": "《鸣潮》长离角色 LoRA（Illustrious / SDXL 版）：触发词 ch4ngli，配合外观 tag（tacet mark、body markings、multicolored hair 等）使用；Civitai 标注权重 1.0，工作流 02–04/07 用 0.7。",
+    "WutheringWaves/Aemeath_Trio_Krea2_RAW_r32_2400.safetensors": "《鸣潮》爱弥斯（Aemeath）Krea 2 三形态角色 LoRA（RAW BF16，rank 32，2400 步）：默认原皮歌姬 Aemeath、幼年小爱（冬装）LittleAme、学院服 AcademyAme。推荐权重 0.75–0.85（便服/换装 0.55–0.65）；作者推荐 Krea 2 Turbo + Euler / Euler a、7–8 步、CFG 1.0。",
+    "WutheringWaves/feixue_k2_2250.safetensors": "《鸣潮》绯雪（Hiyuki / Feixue）角色 LoRA（Krea 2 版）：提示词以 Feixue (Hiyuki) from Wuthering Waves 开头（无独立触发词）；红白默认形态作者推荐权重 0.85，冰蓝形态 0.55–0.68（靠提示词切换）；服装未焊死可换现代装；与风格 LoRA 叠加总权重 ≤1.9（先锁角色权重）。工作流 01/29 用 1.0；采样 euler / simple / 8 步 / CFG 1。",
+    "WutheringWaves/hiyuki_wuwa_skin1_2d_lr15_step2000.safetensors": "《鸣潮》绯雪（Hiyuki）一阶段月沉霜 2D 皮肤 LoRA（Krea 2 版，kifee）：触发词 hiyuki_wuwa；作者推荐 Model 权重 0.75–1.0、CLIP 1.0（私服或叠强画风 0.80–1.0），负向留空（ConditioningZeroOut）。可选外观词：原皮 long loose silver hair，高马尾 silver high ponytail with red ribbons，红瞳补救 vivid luminous rose-crimson eyes with clear ruby-red irises；换私服时直接省略原皮饰品词，不要写 no headband 等否定词。工作流 18 用 0.9。",
 }
 
 # 旧版默认说明原文：启动时仅当数据库里的说明仍等于这段旧文本时才替换为 DEFAULT_LORA_NOTES，不覆盖用户手改内容
@@ -137,22 +142,24 @@ LEGACY_LORA_NOTES = {
 # LoRA 触发词的初始值（逗号分隔表示多个词/短语）；仅在 lora_triggers 表为空时写入，无触发词的 LoRA 不在此列
 DEFAULT_LORA_TRIGGERS = {
     "Krea2/Krea_2_in_real_krea2_3320272_epoch_20.safetensors": "Kani2reR",
+    "Krea2/Mrpopo's retro anime_s050.safetensors": "retro",
     "Krea2/krea2-masterpieces-v51.safetensors": "masterpiece, very aesthetic",
     "MushokuTensei/Sylphiette-k2-01_c1-st5000.safetensors": "sylphiette",
     "MushokuTensei/roxy-k2-01_c1-st5000.safetensors": "roxy",
+    "WutheringWaves/Aemeath_Trio_Krea2_RAW_r32_2400.safetensors": "Aemeath, LittleAme, AcademyAme",
     "WutheringWaves/feixue_k2_2250.safetensors": "Feixue (Hiyuki) from Wuthering Waves",
-    "WutheringWaves/hiyuki_illustrious_v1.safetensors": "hiyukiwuwa",
     "WutheringWaves/hiyuki_wuwa_skin1_2d_lr15_step2000.safetensors": "hiyuki_wuwa",
-    "WutheringWaves/wuwa_changli_illustriousXL.safetensors": "ch4ngli",
 }
 
 # LoRA 分类的初始值；可选分类见 LORA_CATEGORIES
 LORA_CATEGORIES = ["角色", "风格", "细节", "真实感", "其他"]
 DEFAULT_LORA_CATEGORIES = {
+    "Krea2/K2-CG.safetensors": "角色",
     "Krea2/Krea_2_in_real_krea2_3320272_epoch_20.safetensors": "真实感",
+    "Krea2/Mrpopo's retro anime_s050.safetensors": "风格",
     "Krea2/ba_style_krea2_v1.safetensors": "风格",
     "Krea2/detail_slider_krea2_loraholic.safetensors": "细节",
-    "Krea2/fedor_bypass.safetensors": "风格",
+    "Krea2/fedor_bypass.safetensors": "其他",
     "Krea2/krea2-masterpieces-v51.safetensors": "风格",
     "Krea2/krea2_auroraNostalgia(极光旧梦)-AURORAL-1.1.safetensors": "风格",
     "Krea2/m87_lora_v1.safetensors": "风格",
@@ -160,10 +167,9 @@ DEFAULT_LORA_CATEGORIES = {
     "Krea2/z3zz4-k2-4_c1-st5000.safetensors": "风格",
     "MushokuTensei/Sylphiette-k2-01_c1-st5000.safetensors": "角色",
     "MushokuTensei/roxy-k2-01_c1-st5000.safetensors": "角色",
+    "WutheringWaves/Aemeath_Trio_Krea2_RAW_r32_2400.safetensors": "角色",
     "WutheringWaves/feixue_k2_2250.safetensors": "角色",
-    "WutheringWaves/hiyuki_illustrious_v1.safetensors": "角色",
     "WutheringWaves/hiyuki_wuwa_skin1_2d_lr15_step2000.safetensors": "角色",
-    "WutheringWaves/wuwa_changli_illustriousXL.safetensors": "角色",
 }
 
 COMFY_START_LOCK = threading.RLock()
@@ -770,7 +776,7 @@ def api_workflows():
     items.sort(key=lambda it: (GROUP_ORDER.get(it["group"], 9), -_num_prefix(it["file"]), it["file"]))
     hidden_workflows.sort(key=lambda it: it["file"])
     upscale_models = scan_upscale_models()
-    default_model = next((m for m in upscale_models if "animesharp" in m.lower()), upscale_models[0] if upscale_models else "")
+    default_model = next((m for m in upscale_models if "ultrasharpv2_lite" in m.lower()), upscale_models[0] if upscale_models else "")
     return {
         "items": items,
         "hidden_workflows": hidden_workflows,
@@ -1293,6 +1299,163 @@ def _bind_pending_from_comfy():
         _bind_image_params(pid, _history_output_images(rec))
 
 
+def _clean_job_id(value, fallback):
+    if isinstance(value, str):
+        v = value.strip()
+        if v and len(v) <= 96 and re.match(r"^[A-Za-z0-9_.:-]+$", v):
+            return v
+    return fallback
+
+
+def _job_meta_payload(job_body):
+    meta = {}
+    if not isinstance(job_body, dict):
+        return meta
+    split = job_body.get("split")
+    if isinstance(split, dict):
+        try:
+            idx = int(split.get("index"))
+            cnt = int(split.get("count"))
+        except Exception:
+            idx = cnt = 0
+        if idx >= 1 and cnt >= 1:
+            meta["split"] = {"index": idx, "count": cnt}
+    plan = job_body.get("plan")
+    if isinstance(plan, dict):
+        try:
+            raw = json.dumps(plan, ensure_ascii=False).encode("utf-8")
+        except Exception:
+            raw = b""
+        if raw and len(raw) <= 2 * 1024 * 1024:
+            meta["plan"] = plan
+    return meta
+
+
+def _save_job(job_body, prompt_id, kind, total):
+    """记录最近提交的生成/放大任务；每图一进程的批次共用同一个 job id。"""
+    job_id = _clean_job_id(job_body.get("id") if isinstance(job_body, dict) else None, prompt_id)
+    new_meta = _job_meta_payload(job_body)
+    now = time.time()
+    conn = _open_db()
+    try:
+        row = conn.execute("SELECT meta, created_at FROM jobs WHERE id = ?", (job_id,)).fetchone()
+        meta = {}
+        created = now
+        if row:
+            created = row[1]
+            try:
+                old = json.loads(row[0] or "{}")
+                if isinstance(old, dict):
+                    meta = old
+            except Exception:
+                meta = {}
+        meta.update(new_meta)
+        with conn:
+            conn.execute(
+                "INSERT INTO jobs(id, prompt_id, kind, total, meta, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?) "
+                "ON CONFLICT(id) DO UPDATE SET prompt_id=excluded.prompt_id, kind=excluded.kind, "
+                "total=excluded.total, meta=excluded.meta, updated_at=excluded.updated_at",
+                (job_id, prompt_id, kind, int(total or 0), json.dumps(meta, ensure_ascii=False), created, now),
+            )
+            conn.execute("DELETE FROM jobs WHERE updated_at < ?", (now - JOB_TTL,))
+    finally:
+        conn.close()
+    return job_id
+
+
+def _delete_job(job_id):
+    if not isinstance(job_id, str) or not job_id:
+        return
+    conn = _open_db()
+    try:
+        with conn:
+            conn.execute("DELETE FROM jobs WHERE id = ?", (job_id,))
+    finally:
+        conn.close()
+
+
+def _queue_contains(q, key, prompt_id):
+    for item in q.get(key) or []:
+        if isinstance(item, (list, tuple)) and len(item) > 1 and item[1] == prompt_id:
+            return True
+        if isinstance(item, dict) and item.get("prompt_id") == prompt_id:
+            return True
+    return False
+
+
+def api_active_job():
+    """页面重开时查询是否还有正在跑或刚完成的任务，用于恢复进度/中断与续跑批次。"""
+    conn = _open_db()
+    try:
+        row = conn.execute(
+            "SELECT id, prompt_id, kind, total, meta, created_at, updated_at FROM jobs ORDER BY updated_at DESC LIMIT 1"
+        ).fetchone()
+    finally:
+        conn.close()
+    if not row:
+        return {"ok": True, "job": None, "state": "none"}
+    job_id, prompt_id, kind, total, meta_raw, created_at, updated_at = row
+    try:
+        meta = json.loads(meta_raw or "{}")
+    except Exception:
+        meta = {}
+    if not isinstance(meta, dict):
+        meta = {}
+    job = {
+        "id": job_id,
+        "prompt_id": prompt_id,
+        "kind": kind,
+        "total": int(total or 0),
+        "meta": meta,
+        "created_at": created_at,
+        "updated_at": updated_at,
+    }
+    rec = None
+    try:
+        hist = comfy_json("GET", "/history/" + urllib.parse.quote(prompt_id, safe=""), timeout=1.5)
+        if isinstance(hist, dict):
+            rec = hist.get(prompt_id)
+    except Exception:
+        rec = None
+    if isinstance(rec, dict):
+        return {"ok": True, "job": job, "state": "done", "record": rec}
+    running = queued = False
+    try:
+        q = comfy_json("GET", "/queue", timeout=1.5)
+        if isinstance(q, dict):
+            running = _queue_contains(q, "queue_running", prompt_id)
+            queued = _queue_contains(q, "queue_pending", prompt_id)
+    except Exception:
+        pass
+    if running or queued:
+        return {"ok": True, "job": job, "state": "running", "queue": "running" if running else "pending"}
+    split = meta.get("split") if isinstance(meta.get("split"), dict) else None
+    plan = meta.get("plan") if isinstance(meta.get("plan"), dict) else None
+    if split and plan:
+        try:
+            idx = int(split.get("index"))
+            cnt = int(split.get("count"))
+        except Exception:
+            idx = cnt = 0
+        if 1 <= idx < cnt:
+            return {"ok": True, "job": job, "state": "step_done"}
+        if idx >= cnt >= 1:
+            _delete_job(job_id)
+            return {"ok": True, "job": job, "state": "finished"}
+    _delete_job(job_id)
+    return {"ok": True, "job": job, "state": "lost"}
+
+
+def api_job_clear(body):
+    if not isinstance(body, dict):
+        raise ApiError(400, "请求体格式错误")
+    job_id = body.get("id")
+    if not isinstance(job_id, str) or not job_id.strip():
+        raise ApiError(400, "任务 id 无效")
+    _delete_job(job_id.strip())
+    return {"ok": True}
+
+
 def api_snapshot_bind(body):
     if not isinstance(body, dict):
         raise ApiError(400, "请求体格式错误")
@@ -1462,7 +1625,9 @@ def api_generate(body):
         snap = _snapshot_from_graph(graph, workflow_name)
         if snap:
             _save_pending_params(data["prompt_id"], snap)
-        return {"ok": True, "prompt_id": data["prompt_id"], "number": data.get("number")}
+        total = int(snap.get("steps") or 0) if isinstance(snap, dict) else 0
+        job_id = _save_job(body.get("job"), data["prompt_id"], "generate", total)
+        return {"ok": True, "prompt_id": data["prompt_id"], "job_id": job_id, "number": data.get("number")}
     raise ApiError(status if 400 <= status < 600 else 400, comfy_error_message(data))
 
 
@@ -1688,6 +1853,26 @@ def api_image_restore(body):
     return {"ok": True, "restored": names}
 
 
+def api_images_zip(body):
+    names = _image_names_from_body(body)
+    files = []
+    for n in names:
+        try:
+            files.append((n, _resolve_output_file(n)))
+        except ApiError as e:
+            if e.status == 404:
+                continue
+            raise
+    if not files:
+        raise ApiError(404, "图片不存在")
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_STORED) as zf:
+        for n, p in files:
+            zf.write(p, n)
+    filename = "EasyImage_%s.zip" % time.strftime("%Y%m%d_%H%M%S")
+    return filename, buf.getvalue()
+
+
 def api_upscale(body):
     if not isinstance(body, dict):
         raise ApiError(400, "请求体格式错误")
@@ -1706,7 +1891,7 @@ def api_upscale(body):
         raise ApiError(400, "ComfyUI/models/upscale_models 下没有放大模型")
     model = body.get("model")
     if not isinstance(model, str) or model not in models:
-        model = next((m for m in models if "animesharp" in m.lower()), models[0])
+        model = next((m for m in models if "ultrasharpv2_lite" in m.lower()), models[0])
 
     try:
         INPUT_DIR.mkdir(parents=True, exist_ok=True)
@@ -1759,7 +1944,8 @@ def api_upscale(body):
             "passes": passes,
             "sharpen": {"radius": 1, "sigma": 0.5, "alpha": 0.25},
         })
-        return {"ok": True, "prompt_id": data["prompt_id"], "width": tw, "height": th, "model": model, "prefix": prefix, "passes": passes, "sharpen": 0.25}
+        job_id = _save_job(body.get("job"), data["prompt_id"], "upscale", 0)
+        return {"ok": True, "prompt_id": data["prompt_id"], "job_id": job_id, "width": tw, "height": th, "model": model, "prefix": prefix, "passes": passes, "sharpen": 0.25}
     raise ApiError(status if 400 <= status < 600 else 400, comfy_error_message(data))
 
 
@@ -1787,6 +1973,12 @@ def init_db():
             )
             conn.execute("CREATE TABLE IF NOT EXISTS pending_params (prompt_id TEXT PRIMARY KEY, params TEXT NOT NULL, created_at REAL NOT NULL)")
             conn.execute("CREATE TABLE IF NOT EXISTS image_params (name TEXT PRIMARY KEY, params TEXT NOT NULL, created_at REAL NOT NULL)")
+            conn.execute(
+                "CREATE TABLE IF NOT EXISTS jobs ("
+                "id TEXT PRIMARY KEY, prompt_id TEXT NOT NULL, kind TEXT NOT NULL, "
+                "total INTEGER NOT NULL DEFAULT 0, meta TEXT NOT NULL DEFAULT '{}', "
+                "created_at REAL NOT NULL, updated_at REAL NOT NULL)"
+            )
             conn.execute("CREATE TABLE IF NOT EXISTS hidden_loras (name TEXT PRIMARY KEY, hidden_at REAL NOT NULL)")
             conn.execute("CREATE TABLE IF NOT EXISTS hidden_workflows (file TEXT PRIMARY KEY, hidden_at REAL NOT NULL)")
             conn.execute("CREATE TABLE IF NOT EXISTS hidden_images (name TEXT PRIMARY KEY, hidden_at REAL NOT NULL)")
@@ -2345,6 +2537,8 @@ class Handler(BaseHTTPRequestHandler):
                     return self._json(200, api_image_params(rel))
                 if path == "/api/image":
                     return self._image(query)
+                if path == "/api/active_job":
+                    return self._json(200, api_active_job())
             elif method == "POST":
                 if path == "/api/favorites":
                     return self._json(200, api_save_favorites(self._read_json()))
@@ -2386,6 +2580,10 @@ class Handler(BaseHTTPRequestHandler):
                     return self._json(200, api_generate(self._read_json()))
                 if path == "/api/upscale":
                     return self._json(200, api_upscale(self._read_json()))
+                if path == "/api/job_clear":
+                    return self._json(200, api_job_clear(self._read_json()))
+                if path == "/api/images_zip":
+                    return self._zip(self._read_json())
                 if path == "/api/comfy/start":
                     self._read_body()
                     return self._json(200, api_comfy_start())
@@ -2445,6 +2643,13 @@ class Handler(BaseHTTPRequestHandler):
             raise ApiError(500, "读取图片失败：%s" % e)
         self._send(200, data, ctype, headers=headers)
 
+    def _zip(self, body):
+        filename, data = api_images_zip(body)
+        quoted = urllib.parse.quote(filename)
+        self._send(200, data, "application/zip", headers={
+            "Content-Disposition": 'attachment; filename="%s"; filename*=UTF-8\'\'%s' % (filename, quoted),
+        })
+
     def _proxy(self, method, path, query):
         rest = path[len("/comfy/"):]
         first = rest.split("/", 1)[0]
@@ -2480,7 +2685,7 @@ def main():
     ensure_progress_client()
     server = ThreadingHTTPServer(("127.0.0.1", args.port), Handler)
     url = "http://127.0.0.1:%d/" % args.port
-    print("Easy Image 控制台已启动：%s" % url, flush=True)
+    print("面板启动成功：%s%s" % (url, "（已自动打开浏览器）" if args.open else ""), flush=True)
     print("ComfyUI: %s（%s）" % (COMFY_URL, "在线" if api_status().get("running") else "未运行，可在页面右上角点击「启动」"), flush=True)
     if args.open:
         threading.Timer(0.6, lambda: webbrowser.open(url)).start()

@@ -68,6 +68,7 @@ button:focus-visible, a:focus-visible{outline:1px solid var(--accent);outline-of
   font-size:12px;letter-spacing:.1em;color:var(--ink);white-space:nowrap;transition:color .18s ease;
 }
 .tool:hover{color:var(--accent);}
+.comfy-link{text-decoration:none;}
 .tool svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round;flex:0 0 auto;}
 .tool.icon-only{padding:5px;}
 .conn{display:inline-flex;align-items:center;gap:8px;font-size:11.5px;letter-spacing:.1em;color:var(--text-2);white-space:nowrap;}
@@ -357,11 +358,11 @@ textarea.ctl{
 .caption .acts button:hover{color:var(--accent);}
 
 /* ---------- 底部作品区 ---------- */
-.works{margin-top:70px;}
+.works{margin-top:70px;scroll-margin-top:100px;}
 .works-head{display:flex;align-items:baseline;justify-content:space-between;gap:16px;border-bottom:1px solid var(--ink);padding-bottom:13px;margin-bottom:26px;}
 .works-head h2{margin:0;font-family:var(--serif);font-size:25px;font-weight:600;letter-spacing:.1em;display:flex;align-items:baseline;}
 .works-head h2 em{font-family:var(--latin);font-style:italic;font-weight:400;font-size:14px;color:var(--text-2);margin-left:12px;letter-spacing:.03em;}
-.works-head-l{display:flex;align-items:center;gap:22px;min-width:0;}
+.works-head-l{display:flex;align-items:center;gap:22px;min-width:0;flex-wrap:wrap;row-gap:10px;}
 .works-compare-btn{
   display:inline-flex;align-items:center;gap:8px;background:none;border:0;border-bottom:1px solid var(--line-strong);
   padding:0 0 5px;font-family:var(--serif);font-size:15px;font-weight:600;letter-spacing:.18em;color:var(--ink);
@@ -615,6 +616,7 @@ textarea.ctl{
 .params-sec{padding:12px 0 4px;}
 .params-sec-title{display:flex;align-items:center;gap:10px;font-family:var(--serif);font-size:14px;font-weight:600;letter-spacing:.08em;margin-bottom:10px;}
 .params-sec-title em{font-family:var(--latin);font-style:italic;font-weight:400;font-size:11.5px;color:var(--text-2);letter-spacing:.04em;}
+.params-sec-title .params-copy-btn{margin-left:auto;font-size:11px;}
 .params-prompt{background:var(--surface);border:1px solid var(--line);padding:10px 12px;font-size:12.5px;line-height:1.72;white-space:pre-wrap;word-break:break-word;max-height:150px;overflow-y:auto;}
 .params-prompt.neg{opacity:.8;max-height:90px;}
 .params-prompt .dim{color:var(--text-2);}
@@ -698,6 +700,7 @@ textarea.ctl{
 }
 .cmp-badge.on{background:var(--accent);color:#fff;border-color:var(--accent);font-weight:600;}
 .compare-bar{
+  position:sticky;top:80px;z-index:30;
   display:flex;align-items:center;gap:16px;margin-bottom:18px;padding:10px 14px;
   border:1px solid var(--line);background:var(--surface);font-size:12px;letter-spacing:.04em;color:var(--text-2);
 }
@@ -775,6 +778,14 @@ textarea.ctl{
 .cmp-prompt-card .bd{padding:9px 11px;font-size:12px;line-height:1.7;white-space:pre-wrap;word-break:break-word;max-height:190px;overflow-y:auto;}
 .cmp-prompts.diff .cmp-prompt-card{border-color:var(--accent);}
 .cmp-prompts.diff .cmp-prompt-card .hd{color:var(--accent);}
+.cmp-loras{margin-top:18px;}
+.cmp-loras .cmp-prompt-card .bd{padding:6px 10px;max-height:220px;}
+.cmp-lora-row{display:flex;align-items:baseline;gap:8px;padding:6px 0;border-bottom:1px solid var(--line);font-size:12px;line-height:1.5;}
+.cmp-lora-row:last-child{border-bottom:0;}
+.cmp-lora-row .idx{flex:0 0 auto;min-width:17px;font-family:var(--latin);font-style:italic;font-size:10.5px;color:var(--accent);}
+.cmp-lora-row .nm{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ink);}
+.cmp-lora-row em{flex:0 0 auto;font-style:normal;font-weight:600;color:var(--accent);font-variant-numeric:tabular-nums;}
+.cmp-lora-empty{font-size:11.5px;color:var(--text-2);padding:2px 0;}
 @media(max-width:720px){ .cmp-prompt-grid{grid-template-columns:1fr;} }
 
 /* ---------- 浮层 ---------- */
@@ -881,6 +892,8 @@ html[data-dark] .search-overlay{background:rgba(20,19,17,.97);}
   .lb-prev{left:4px;}
   .lb-next{right:4px;}
   .masthead{height:64px;padding:0 20px;}
+  .works{scroll-margin-top:84px;}
+  .compare-bar{top:64px;}
   .monogram{width:30px;height:30px;font-size:16px;}
   .brand-text b{font-size:15px;}
   .head-tools{gap:14px;}
