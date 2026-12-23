@@ -46,7 +46,7 @@ def api_lora_delete(body):
     if not isinstance(body, dict):
         raise ApiError(400, "请求体格式错误")
     key = db._normalize_lora_key(body.get("name"))
-    delete_file = bool(body.get("delete_file"))
+    delete_file = files._delete_file_flag(body)
     if not files._model_exists(("loras",), key):
         raise ApiError(404, "找不到 LoRA 文件：%s" % key)
     if not delete_file:
@@ -116,7 +116,7 @@ def api_workflow_delete(body):
     if not isinstance(body, dict):
         raise ApiError(400, "请求体格式错误")
     path = files._workflow_path(body.get("file"))
-    delete_file = bool(body.get("delete_file"))
+    delete_file = files._delete_file_flag(body)
     if not delete_file:
         conn = db._open_db()
         try:

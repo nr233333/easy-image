@@ -29,6 +29,7 @@ import errors  # noqa: E402
 import files  # noqa: E402
 import gallery  # noqa: E402
 import jobs  # noqa: E402
+import manage  # noqa: E402
 import workflows  # noqa: E402
 
 
@@ -200,6 +201,18 @@ class StorageTests(TempEnvTestCase):
         self.assertEqual([x["name"] for x in gal["hidden"]], ["a.png"])
         gallery.api_image_restore({"names": ["a.png"]})
         self.assertEqual(len(gallery.api_gallery()["items"]), 2)
+
+        with self.assertRaises(errors.ApiError) as cm:
+            gallery.api_image_delete({"names": ["b.png"], "delete_file": "false"})
+        self.assertEqual(cm.exception.status, 400)
+        self.assertTrue((config.OUTPUT_DIR / "b.png").exists())
+
+        wf = config.WORKFLOW_DIR / "01_wf_api.json"
+        wf.write_text('{"1": {}}', encoding="utf-8")
+        with self.assertRaises(errors.ApiError) as cm:
+            manage.api_workflow_delete({"file": wf.name, "delete_file": "false"})
+        self.assertEqual(cm.exception.status, 400)
+        self.assertTrue(wf.is_file())
 
         gallery.api_image_delete({"names": ["a.png"], "delete_file": True})
         self.assertFalse((config.OUTPUT_DIR / "a.png").exists())

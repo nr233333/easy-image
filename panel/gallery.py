@@ -136,7 +136,7 @@ def _image_names_from_body(body):
 
 def api_image_delete(body):
     names = _image_names_from_body(body)
-    delete_file = bool(body.get("delete_file"))
+    delete_file = files._delete_file_flag(body)
     resolved = []
     missing = []
     for n in names:

@@ -95,6 +95,13 @@ def _png_dims(path):
     w, h = struct.unpack(">II", head[16:24])
     return (int(w), int(h)) if w and h else None
 
+def _delete_file_flag(body):
+    """delete_file 必须严格是布尔值（缺省 false），避免字符串 "false" 被当成 True。"""
+    value = body.get("delete_file", False) if isinstance(body, dict) else False
+    if not isinstance(value, bool):
+        raise ApiError(400, "delete_file 必须是布尔值")
+    return value
+
 def _normalize_output_name(rel):
     if not isinstance(rel, str) or not rel.strip():
         return None
