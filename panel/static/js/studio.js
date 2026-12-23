@@ -446,7 +446,7 @@ export function setSize(val){
 $("sizeSel").addEventListener("change", function(){ setSize(this.value); saveDraft(); });
 
 export function setSteps(v){
-  v = Math.max(1, Math.min(60, parseInt(v, 10) || 1));
+  v = Math.max(1, Math.min(200, parseInt(v, 10) || 1));
   state.steps = v;
   $("stepsRange").value = Math.min(40, v);
   $("stepsNum").value = v;
@@ -455,7 +455,7 @@ export function setSteps(v){
 export function setCfg(v){
   v = parseFloat(v);
   if(isNaN(v)) v = 1;
-  v = Math.max(0, Math.min(20, Math.round(v * 10) / 10));
+  v = Math.max(0, Math.min(50, Math.round(v * 10) / 10));
   state.cfg = v;
   $("cfgRange").value = Math.min(10, v);
   $("cfgNum").value = v.toFixed(1);
