@@ -368,6 +368,26 @@ class WorkflowApiTests(TempEnvTestCase):
         self.assertEqual(res["fields"]["loras"], [])
         self.assertEqual(res["fields"]["sampler"]["steps"], 8)
 
+    def test_create_preset_with_edits_and_no_orphan_on_error(self):
+        wf_dir = self.tmp / "wf_edits"
+        config.WORKFLOW_DIR = wf_dir
+        res = workflows.api_create_preset({
+            "group": "Krea 2", "name": "编辑版",
+            "edits": {"prompt": "hello", "width": 1344, "height": 768, "steps": 12, "prefix": "my_prefix"},
+        })
+        saved = json.loads((wf_dir / res["file"]).read_text(encoding="utf-8"))
+        fields = workflows.parse_workflow(saved)
+        self.assertEqual(fields["prompt"]["text"], "hello")
+        self.assertEqual((fields["latent"]["width"], fields["latent"]["height"]), (1344, 768))
+        self.assertEqual(fields["sampler"]["steps"], 12)
+        self.assertEqual(fields["save"]["filename_prefix"], "my_prefix")
+
+        with self.assertRaises(errors.ApiError):
+            workflows.api_create_preset({"group": "Krea 2", "name": "坏前缀", "edits": {"prefix": "../bad"}})
+        with self.assertRaises(errors.ApiError):
+            workflows.api_create_preset({"group": "Krea 2", "name": "超长", "edits": {"prompt": "x" * 20001}})
+        self.assertEqual(sorted(p.name for p in wf_dir.iterdir()), [res["file"]])
+
     def test_concurrent_preset_updates_are_serialized(self):
         target = config.WORKFLOW_DIR / "01_lock_api.json"
         target.write_text((ROOT / "workflows" / "27_krea2_基础通用_api.json").read_text(encoding="utf-8"), encoding="utf-8")

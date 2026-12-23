@@ -677,25 +677,23 @@ function saveAsNewWorkflow(){
   var name = $("saveWfNewName").value.trim();
   if(!name){ toast("请输入新预设名称"); $("saveWfNewName").focus(); return; }
   var edits = collectEdits(p);
-  var payload = p.temp ? { group: p.group, name: name } : { from: p.file, name: name };
+  var payload = p.temp ? { group: p.group, name: name, edits: edits } : { from: p.file, name: name, edits: edits };
   $("saveWfNewBtn").disabled = true;
   postJson("/api/preset_create", payload).then(function(created){
-    return postJson("/api/preset_update", { file: created.file, edits: edits }).then(function(updated){
-      return refreshPresetsList().then(function(){
-        var target = presetByFile(created.file);
-        if(target){
-          if(updated.fields) target.fields = updated.fields;
-          state.modelGroup = target.group;
-          state.presetFile = target.file;
-          renderModels();
-          renderPresetSelect();
-          $("presetSel").value = target.file;
-          renderPreset();
-        }
-        closeSaveWfModal();
-        renderWfPresetList();
-        toast("已保存为新预设：" + created.file);
-      });
+    return refreshPresetsList().then(function(){
+      var target = presetByFile(created.file);
+      if(target){
+        if(created.fields) target.fields = created.fields;
+        state.modelGroup = target.group;
+        state.presetFile = target.file;
+        renderModels();
+        renderPresetSelect();
+        $("presetSel").value = target.file;
+        renderPreset();
+      }
+      closeSaveWfModal();
+      renderWfPresetList();
+      toast("已保存为新预设：" + created.file);
     });
   }).catch(function(err){
     $("saveWfNewBtn").disabled = false;

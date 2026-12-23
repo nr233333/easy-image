@@ -463,7 +463,7 @@ def _builtin_template(group):
     return None
 
 def api_create_preset(body):
-    """按所选底模的基础模板生成新的预设文件（默认参数、空提示词、无 LoRA）。"""
+    """按所选底模的基础模板生成新的预设文件；可同时传入 edits 一次写入。"""
     if not isinstance(body, dict):
         raise ApiError(400, "请求体格式错误")
     from_file = body.get("from")
@@ -476,45 +476,53 @@ def api_create_preset(body):
         raise ApiError(400, "名称只能包含中英文、数字、下划线和短横线")
     if len(name) > 48:
         raise ApiError(400, "名称过长（最多 48 字）")
-    if isinstance(from_file, str) and from_file.strip():
-        src = files._workflow_path(from_file.strip())
-        graph = files._read_workflow_json(src)
-    else:
-        group = body.get("group")
-        if not isinstance(group, str) or not group.strip():
-            raise ApiError(400, "请选择底模，或指定模板工作流")
-        graph = _builtin_template(group.strip())
-        if graph is None:
-            raise ApiError(400, "该底模没有内置模板：%s" % group)
-    fields = parse_workflow(graph)
-    if not fields:
-        raise ApiError(400, "无法解析该工作流")
-    group = _detect_group(graph)
-    sampler = _default_sampler(group)
-    reset = {
-        "prompt": "",
-        "width": 1024,
-        "height": 1024,
-        "batch": 1,
-        "denoise": 1.0,
-        "prefix": name,
-        "loras": [],
-    }
-    reset.update(sampler)
-    apply_edits(graph, fields, reset)
     with config.WORKFLOW_LOCK:
+        if isinstance(from_file, str) and from_file.strip():
+            src = files._workflow_path(from_file.strip())
+            graph = files._read_workflow_json(src)
+        else:
+            group = body.get("group")
+            if not isinstance(group, str) or not group.strip():
+                raise ApiError(400, "请选择底模，或指定模板工作流")
+            graph = _builtin_template(group.strip())
+            if graph is None:
+                raise ApiError(400, "该底模没有内置模板：%s" % group)
+        fields = parse_workflow(graph)
+        if not fields:
+            raise ApiError(400, "无法解析该工作流")
+        group = _detect_group(graph)
+        sampler = _default_sampler(group)
+        reset = {
+            "prompt": "",
+            "width": 1024,
+            "height": 1024,
+            "batch": 1,
+            "denoise": 1.0,
+            "prefix": name,
+            "loras": [],
+        }
+        reset.update(sampler)
+        apply_edits(graph, fields, reset)
+        raw_edits = body.get("edits")
+        if raw_edits is not None:
+            clean_edits = _clean_preset_edits(raw_edits)
+            fields = parse_workflow(graph)
+            if not fields:
+                raise ApiError(400, "无法解析该工作流")
+            apply_edits(graph, fields, clean_edits)
         config.WORKFLOW_DIR.mkdir(parents=True, exist_ok=True)
         file_name = "%02d_%s_api.json" % (_next_workflow_num(), name)
         path = config.WORKFLOW_DIR / file_name
         if path.exists():
             raise ApiError(400, "工作流已存在：%s" % file_name)
         files._write_workflow(path, graph)
+        saved = parse_workflow(graph)
     return {
         "ok": True,
         "file": file_name,
         "label": _preset_label(path),
         "group": group,
-        "fields": parse_workflow(graph),
+        "fields": saved,
     }
 
 def apply_edits(graph, fields, edits):
