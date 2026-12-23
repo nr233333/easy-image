@@ -261,6 +261,29 @@ class JobTests(TempEnvTestCase):
         self.assertEqual(res["state"], "lost")
         self.assertEqual(self.db_scalar("SELECT COUNT(*) FROM jobs WHERE id = ?", ("job-lost",)), 0)
 
+    def test_progress_ws_event_parsing(self):
+        server_client = comfy._ProgressWsClient("127.0.0.1", 8188, "test-client")
+        with comfy.PROGRESS_LOCK:
+            comfy.PROGRESS.clear()
+        try:
+            server_client._on_text(json.dumps({
+                "type": "progress",
+                "data": {"prompt_id": "p-1", "value": 3, "max": 8},
+            }))
+            got = comfy.get_progress("p-1")
+            self.assertIsNotNone(got)
+            self.assertEqual((got["value"], got["max"]), (3, 8))
+            # 相同进度不刷新 ts；异常值被忽略
+            ts0 = got["ts"]
+            server_client._on_text(json.dumps({"type": "progress", "data": {"prompt_id": "p-1", "value": 3, "max": 8}}))
+            self.assertEqual(comfy.get_progress("p-1")["ts"], ts0)
+            server_client._on_text(json.dumps({"type": "progress", "data": {"prompt_id": "p-1", "value": "bad", "max": 8}}))
+            self.assertEqual(comfy.get_progress("p-1")["value"], 0)
+            server_client._on_text(json.dumps({"type": "executing", "data": {"prompt_id": "p-1"}}))
+        finally:
+            with comfy.PROGRESS_LOCK:
+                comfy.PROGRESS.clear()
+
     def test_upscale_level(self):
         self.assertEqual(gallery._image_upscale_level({"kind": "upscale", "long_edge": 3840}), 4)
         self.assertEqual(gallery._image_upscale_level({"kind": "upscale", "width": 2560, "height": 1440}), 2)

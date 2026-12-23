@@ -18,6 +18,18 @@ import config
 from errors import ApiError, ComfyUnavailable
 
 
+def _progress_int(value, default=0):
+    if isinstance(value, bool) or value is None:
+        return default
+    try:
+        v = float(value)
+    except (TypeError, ValueError):
+        return default
+    if v != v or v in (float("inf"), float("-inf")):
+        return default
+    return int(round(v))
+
+
 COMFY_START_LOCK = threading.RLock()
 
 COMFY_PROC = None
@@ -90,8 +102,8 @@ class _ProgressWsClient(threading.Thread):
         pid = data.get("prompt_id")
         if not isinstance(pid, str) or not pid:
             return
-        val = int(_num(data.get("value"), 0, True))
-        mx = int(_num(data.get("max"), 0, True))
+        val = _progress_int(data.get("value"), 0)
+        mx = _progress_int(data.get("max"), 0)
         if mx <= 0:
             return
         now = time.time()
