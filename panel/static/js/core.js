@@ -193,6 +193,7 @@ export var state = {
   worksFilter: "all",
   searchQuery: "",
   mode: "t2i",
+  navBase: "create",    // 当前非弹窗页面（create / history），弹窗关闭后回到它
   batch: 1,
   steps: 8,
   cfg: 1.0,
