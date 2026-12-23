@@ -26,7 +26,7 @@ Easy Image 是一个运行在本机的 ComfyUI 网页控制台，面向 **Krea 2
 <工作目录>/
 ├─ panel/                 面板源码（本仓库）
 │  ├─ server.py           后端入口（同目录按职责拆分：config/comfy/db/workflows/snapshots/jobs/generation/gallery/manage/handler 等）
-│  ├─ static/             前端页面（HTML / CSS / JS）
+│  ├─ static/             前端页面（index.html / style.css / js/ 原生 ES 模块，无构建）
 │  └─ data/panel.db       运行时自动生成的数据库（收藏、设置、提示词库等）
 ├─ workflows/             工作流预设（*_api.json，API 格式），含示例
 ├─ python/               可选：启动脚本下载的便携版 Python（git 忽略）

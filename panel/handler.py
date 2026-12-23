@@ -84,7 +84,9 @@ class Handler(BaseHTTPRequestHandler):
             if method == "GET":
                 if path in ("/", "/index.html"):
                     return self._static("index.html")
-                if path in ("/app.js", "/style.css"):
+                if path == "/style.css":
+                    return self._static(path[1:])
+                if path.startswith("/js/") and path.endswith(".js"):
                     return self._static(path[1:])
                 if path == "/favicon.ico":
                     return self._send(204, b"", "image/x-icon")

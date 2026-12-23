@@ -29,7 +29,7 @@ ComfyUI\.venv\Scripts\python.exe panel\server.py --open
 本项目有纯标准库的冒烟测试 `panel/test_smoke.py`（不启动 ComfyUI、不访问网络；测试临时目录建在 `temp/` 下并自动清理，不改 `panel/data/panel.db`）。修改后的验证：
 
 1. 运行 `PYTHONUTF8=1 ComfyUI/.venv/Scripts/python.exe -m unittest discover -s panel -p "test_*.py" -v`（无 venv 时用任意 Python 3.10+）。
-2. 语法检查：`python -m compileall -q panel`（排除 `__pycache__` 站点缓存）；前端用 `node --check panel/static/app.js`。
+2. 语法检查：`python -m compileall -q panel`；前端 ES 模块用 `for f in panel/static/js/*.js; do node --input-type=module --check < "$f"; done`（或 PowerShell 等价的逐文件 `node --input-type=module --check`）。浏览器端可起服务后用 Chrome/Edge 无头加载页面并检查控制台异常。
 3. 启动 `python panel/server.py`，逐项请求 `GET /api/state`、`/api/workflows`、`/api/models`、`/api/gallery`、`/api/status`，确认返回 `{"ok": true, ...}` 或预期结构。
 4. 涉及生成的改动：需实际启动 ComfyUI 出图检查，或至少检查工作流 JSON 可被 `parse_workflow` 解析、提交 `/prompt` 成功；不要未经用户要求运行耗显存的大任务。
 5. 手动回归关注：预设切换、LoRA 开关/权重、生成与进度/中断、刷新后的草稿恢复与任务续跑、2K/4K 放大（多轮+锐化+按钮隐藏）、参数快照与「放到创作台」、收藏、提示词库、LoRA/工作流隐藏与删除、图片对比与参数对比（含 LoRA 链）、批量收藏/下载 ZIP/删除/隐藏、深浅色、设置项。
@@ -53,7 +53,17 @@ ComfyUI\.venv\Scripts\python.exe panel\server.py --open
 - `panel/gallery.py`：`_UPSCALE_NAME_RE`、`_image_upscale_level`、`_load_image_params_map`、`_annotate_upscale_levels`、`api_gallery`、`_image_names_from_body`、`api_image_delete`、`api_image_restore`、`api_images_zip`。
 - `panel/manage.py`：`_remove_lora_from_workflows`、`api_lora_delete`、`api_lora_restore`、`_clear_default_workflow_pref`、`_delete_workflow_local_files`、`api_workflow_delete`、`api_workflow_restore`。
 - `panel/handler.py`：`Handler`（静态文件、`/api/*` 路由、`/comfy/*` 代理）。
-- `panel/static/index.html` / `style.css` / `app.js`：单页前端（无模块化、无打包）；`donate-qr.svg` 为捐赠占位图。
+- `panel/static/index.html`：单页 DOM 结构，只加载 `/style.css` 与 `<script type="module" src="/js/main.js">`。
+- `panel/static/style.css`：全部样式（主题变量在顶部 `:root` / `html[data-dark]`）。
+- `panel/static/js/`：原生 ES 模块前端（无打包、无构建）：
+  - `core.js`：常量、工具（`$`/`esc`/`copyText` 等）、`fetchJson`/`postJson`、全局 `state`、主题、ComfyUI 状态、`savePref`/`saveFavorites`/`loadServerState`、`presetByFile`/`modelGroupName`/`formatDateTime`/`setNavActive`。
+  - `studio.js`：创作台草稿、底模/预设选择、参数、LoRA 列表与提示词/参数事件（含 `loadPresets`、`renderPreset`、`applyWorkflowsData`、`tempPresetForGroup`、`activatePreset`、`saveDraft`/`restoreDraft`）。
+  - `ui.js`：通用确认弹窗、捐赠、关于弹窗。
+  - `gallery.js`：近期作品、隐藏作品、批量收藏/下载/删除、灯箱、生成参数弹窗、作品/参数对比（含当前作品区按钮事件）。
+  - `manage.js`：模型库弹窗、LoRA 管理弹窗、提示词库、保存工作流弹窗、工作流编辑弹窗。
+  - `jobs.js`：任务进度/中断、生成、每图一进程批次、刷新续跑、放大、侧边导航、搜索、设置弹窗与设置浮层。
+  - `main.js`：全局键盘快捷键（Esc/←→/Ctrl+Enter）与页面初始化（填充尺寸/张数选项、加载状态/预设/画廊/任务恢复、每 5s 刷新状态）。
+- `panel/static/donate-qr.svg`：捐赠弹窗占位图。
 - `panel/test_smoke.py`：标准库 `unittest` 冒烟测试（工作流解析/编辑、模板下发、预设创建、路径校验、LoRA 元数据、提示词库、prefs、图片压缩/隐藏、任务状态机、放大级别）；通过 `temp/` 临时目录隔离数据。
 - `workflows/*_api.json`：仅版本管理两个基础示例预设（`27_krea2_基础通用`、`28_krea2_redmix3_基础通用`）；`.gitignore` 忽略 `workflows/` 下其他文件及后续新增文件。
 - `README.md`：面向使用者的安装、模型下载与使用说明；模型文件名/路径/链接以 README 为准，不要在两处复制维护模型表。
@@ -93,7 +103,7 @@ ComfyUI\.venv\Scripts\python.exe panel\server.py --open
 
 ### 前端状态
 
-`app.js` 内 `var state = {...}` 是唯一可变状态；`presets`、`presetFile`、`modelGroup`、`tempPreset`、`loras`（表单 LoRA）、`gallery`/`galleryMap`、`hiddenImages`、`hiddenWorkflows`、`favorites`（Set）、`prefs`、LoRA 元数据四表、`busy`/`activeJob`、`comfyOnline` 等；多选状态由闭包 `pickMode`（`compare`/`delete`/`fav`/`download`）与 `pickSel` 管理。`prefs` 存在 `prefs` 表，前端键：`theme`、`preset`、`default_model`、`default_workflow:<group>`、`lock_seed`、`restart_each`、`step_limit`、`image_limit`（值都是字符串；`"1"` 表示开启）。`localStorage` 作缓存/草稿（键 `panel_favorites_v1`、`panel_preset_v1`、`easyforme_theme`、`panel_studio_draft_v1`）：创作台编辑 250ms 防抖写草稿，`pagehide`/`beforeunload` 同步落盘；`restoreDraft` 在 `loadPresets` 中恢复并优先于默认底模/默认工作流。所有动态 HTML 都通过 `esc()` 转义或用 `textContent`；新增渲染代码必须继续这样做。
+`panel/static/js/core.js` 导出的 `state` 对象是唯一可变状态（`export var state` 只读绑定，各模块只改属性不重新赋值）；`presets`、`presetFile`、`modelGroup`、`templates`、`tempPreset`、`loras`（表单 LoRA）、`gallery`/`galleryMap`、`hiddenImages`、`hiddenWorkflows`、`favorites`（Set）、`prefs`、LoRA 元数据四表、`busy`/`activeJob`、`comfyOnline`、`navBase` 等；多选状态由 `gallery.js` 内部的 `pickMode`（`compare`/`delete`/`fav`/`download`）与 `pickSel` 管理（`pickMode` 以只读绑定导出供搜索取消多选使用）。`prefs` 存在 `prefs` 表，前端键：`theme`、`preset`、`default_model`、`default_workflow:<group>`、`lock_seed`、`restart_each`、`step_limit`、`image_limit`（值都是字符串；`"1"` 表示开启）。`localStorage` 作缓存/草稿（键 `panel_favorites_v1`、`panel_preset_v1`、`easyforme_theme`、`panel_studio_draft_v1`）：创作台编辑 250ms 防抖写草稿，`pagehide`/`beforeunload` 同步落盘；`restoreDraft` 在 `loadPresets` 中恢复并优先于默认底模/默认工作流。所有动态 HTML 都通过 `esc()` 转义或用 `textContent`；新增渲染代码必须继续这样做。
 
 ## 5. HTTP API 一览
 
@@ -101,7 +111,7 @@ ComfyUI\.venv\Scripts\python.exe panel\server.py --open
 
 | 方法 | 路径 | 请求 / 查询 | 说明 |
 |---|---|---|---|
-| GET | `/`、`/index.html`、`/app.js`、`/style.css` | — | 静态文件（`Handler._static`，仅这几个入口 + `/donate-qr`，新增静态文件需改路由） |
+| GET | `/`、`/index.html`、`/style.css`、`/js/*.js` | — | 静态文件（`Handler._static`；`/js/` 下 `.js` 模块均可访问，含 `core/studio/ui/gallery/manage/jobs/main.js`；新增静态目录需改路由） |
 | GET | `/donate-qr` | — | 优先 png/jpg/jpeg/webp，否则占位 svg |
 | GET | `/api/workflows` | — | 预设、`templates` 内置模板、可用 LoRA、采样器/调度器、放大模型、底模分组、隐藏工作流 |
 | GET | `/api/models` | — | 扫描 `models` 下底模/编码器/VAE/放大/LoRA 及大小、隐藏 LoRA |
@@ -162,7 +172,7 @@ ComfyUI\.venv\Scripts\python.exe panel\server.py --open
 - **Windows/AMD 假设**：`api_comfy_start` 要求 `VENV_PYTHON = COMFY_DIR/.venv/Scripts/python.exe`，设置 `PYTHONUTF8=1` 与 `HIP_VISIBLE_DEVICES=1`，启动 `main.py`；`_comfy_listening_pids` 调 `netstat -ano -p TCP`，`_comfy_stop` 调 `taskkill /PID ... /T /F`；`createflags` 为 Windows 专用。Linux/非 `.venv` 环境下这些功能会失败。
 - **放大模型优先项**：`scan_upscale_models` 返回 `upscale_models/*.safetensors`；`api_workflows().default_upscale_model` 与 `api_upscale` 都优先文件名含 `ultrasharpv2_lite` 的项，否则第一个；倍率从文件名 (`4x`/`x4`) 推断，无匹配按 2x，最多 2 轮。
 - **任务恢复判定**：`api_active_job` 只有 history 与 queue 两次请求都成功时才返回 `step_done`/`finished`/`lost` 并删除记录；任一失败返回 `unknown` 保留记录。前端 `resumeActiveJob` 开始时先置 `state.busy=true` 禁用生成按钮，避免恢复查询期间重复提交。
-- **前端兼容性**：`index.html` 只加载 `/app.js` 与 `/style.css`；`_dispatch` 对静态路径是白名单，加文件/拆模块需同步修改 `Handler._dispatch`。`server.py` 的 `PANEL_DIR/static` 之外不暴露文件。
+- **前端兼容性**：`index.html` 只加载 `/style.css` 与 `<script type="module" src="/js/main.js">`；`handler.py` 的 `_dispatch` 对 `/style.css` 与 `/js/*.js` 放行（经 `_static` 做目录越界校验），新增静态路径需同步改路由。模块存在循环依赖（`studio → gallery ↔ jobs → manage → studio`、`gallery ↔ jobs` 等），只允许在事件回调/运行时调用对方导出的函数，不要在模块顶层立即调用导入函数；各模块顶层只注册 DOM 事件与常量。`server.py` 的 `panel/static` 之外不暴露文件。
 - **安全校验**：所有来自请求的文件名/路径都经过 `_normalize_output_name`、`_resolve_output_file`、`_workflow_path`、`_model_exists` 等，修改时不要绕过这些校验（禁止绝对路径、`..`、盘符、越界）。
 - **服务只监听 127.0.0.1**；不要改为对外网卡，除非用户明确要求并评估风险。
 - **示例工作流与默认元数据**：`workflows/` 里只有 `27_krea2_基础通用`、`28_krea2_redmix3_基础通用` 两个示例预设被 git 跟踪（其余工作流文件与后续新增文件被 `.gitignore` 忽略）；`DEFAULT_LORA_*` 中的键（`Krea2/...`、`WutheringWaves/...`、`MushokuTensei/...`）与 README 的 LoRA 目录表保持一致。
@@ -173,6 +183,6 @@ ComfyUI\.venv\Scripts\python.exe panel\server.py --open
 
 - **加后端接口**：写 `api_xxx(body)`（校验 `isinstance(body, dict)`，抛 `ApiError(400/404, 中文错误)`）→ 在 `Handler._dispatch` 的 GET/POST 分支加路由 → 前端用 `fetchJson`/`postJson`。新增表写进 `init_db()`。
 - **加预设字段**：`parse_workflow` 返回 → `PRESET_EDIT_KEYS` 加键 → `apply_edits` 写回 → `_snapshot_from_graph` 记录 → 前端 `renderPreset`/`collectEdits`/工作流弹窗 `wfDraftFromPreset`/`readWfEdits` 同步。`api_update_preset` 只用 `PRESET_EDIT_KEYS` 过滤后的 edits。
-- **加 UI**：`index.html` 加带唯一 `id` 的元素 → `app.js` 用 `$("id")` 绑定；渲染到 `innerHTML` 必须 `esc()`。样式放 `style.css`，优先复用现有变量与组件类。
+- **加 UI**：`index.html` 加带唯一 `id` 的元素 → 在 `panel/static/js/` 对应模块（`studio.js` 创作台、`gallery.js` 画廊/参数、`manage.js` 管理弹窗、`jobs.js` 进度/生成）用 `$("id")` 绑定并补 `import`；跨模块导出用 `export function`/`export var`。渲染到 `innerHTML` 必须 `esc()`。样式放 `style.css`，优先复用现有变量与组件类。
 - **改默认模板/LoRA 元数据**：默认模板只改 `_builtin_template`（经 `/api/workflows.templates` 下发）；`GROUP_SUBS` 的显示文案、README 示例预设表仍需按需同步；`PRESET_LABELS` 按文件名映射中文标签，否则 `_preset_label` 用 `编号 · 文件名`。
 - **完成后**：按第 2 节检查；改动涉及文件读写/删除时确认在仓库目录或 `<ROOT>` 下且不覆盖用户未提交修改。
