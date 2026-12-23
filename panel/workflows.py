@@ -30,6 +30,10 @@ def _clamp_num(value, default, lo, hi, as_int=False):
     v = max(lo, min(hi, v))
     return int(v) if as_int else float(v)
 
+def _node_inputs(node):
+    ins = node.get("inputs") if isinstance(node, dict) else None
+    return ins if isinstance(ins, dict) else {}
+
 def _link(inputs, key):
     v = inputs.get(key) if isinstance(inputs, dict) else None
     if isinstance(v, (list, tuple)) and len(v) == 2 and isinstance(v[0], (str, int)):
@@ -59,7 +63,7 @@ def _models_available(graph):
         if not isinstance(node, dict):
             continue
         ct = node.get("class_type")
-        ins = node.get("inputs", {}) or {}
+        ins = _node_inputs(node)
         checks = {
             "UNETLoader": ("unet_name", ("diffusion_models", "unet")),
             "UnetLoaderGGUF": ("unet_name", ("unet", "diffusion_models")),
@@ -85,7 +89,7 @@ def _base_model_name(graph):
         if not isinstance(node, dict):
             continue
         ct = node.get("class_type")
-        ins = node.get("inputs", {}) or {}
+        ins = _node_inputs(node)
         if ct in ("UNETLoader", "UnetLoaderGGUF") and isinstance(ins.get("unet_name"), str) and ins.get("unet_name"):
             return ins["unet_name"]
         if ct == "CheckpointLoaderSimple" and isinstance(ins.get("ckpt_name"), str) and ins.get("ckpt_name"):
@@ -97,7 +101,7 @@ def _detect_group(graph):
         if not isinstance(node, dict):
             continue
         ct = node.get("class_type")
-        ins = node.get("inputs", {}) or {}
+        ins = _node_inputs(node)
         if ct == "UNETLoader":
             name = str(ins.get("unet_name", "")).lower()
             if "redmix" in name:
@@ -115,19 +119,19 @@ def parse_workflow(graph):
     sampler_id = _find_first(graph, "KSampler")
     if not sampler_id:
         return None
-    s_in = graph[sampler_id].get("inputs", {}) or {}
+    s_in = _node_inputs(graph[sampler_id])
 
     pos_id = _resolve_text_node(graph, _link(s_in, "positive"))
     if not pos_id:
         return None
-    pos_text = graph[pos_id].get("inputs", {}).get("text")
+    pos_text = _node_inputs(graph[pos_id]).get("text")
     if not isinstance(pos_text, str):
         return None
 
     neg_id = _resolve_text_node(graph, _link(s_in, "negative"))
     negative = None
     if neg_id and neg_id != pos_id:
-        neg_text = graph[neg_id].get("inputs", {}).get("text")
+        neg_text = _node_inputs(graph[neg_id]).get("text")
         if isinstance(neg_text, str):
             negative = {"node": neg_id, "text": neg_text}
 
@@ -135,7 +139,7 @@ def parse_workflow(graph):
     latent_node = graph.get(latent_id) if latent_id else None
     if not isinstance(latent_node, dict) or latent_node.get("class_type") != "EmptyLatentImage":
         return None
-    lat_in = latent_node.get("inputs", {}) or {}
+    lat_in = _node_inputs(latent_node)
 
     loras = []
     cur = _link(s_in, "model")
@@ -148,7 +152,7 @@ def parse_workflow(graph):
         ct = node.get("class_type")
         if ct not in ("LoraLoader", "LoraLoaderModelOnly"):
             break
-        ins = node.get("inputs", {}) or {}
+        ins = _node_inputs(node)
         loras.append({
             "node": cur,
             "class_type": ct,
@@ -161,7 +165,7 @@ def parse_workflow(graph):
     save_id = _find_first(graph, "SaveImage")
     if not save_id:
         return None
-    prefix = graph[save_id].get("inputs", {}).get("filename_prefix")
+    prefix = _node_inputs(graph[save_id]).get("filename_prefix")
 
     return {
         "prompt": {"node": pos_id, "text": pos_text},
@@ -228,12 +232,13 @@ def api_workflows():
                 continue
             try:
                 graph = json.loads(path.read_text(encoding="utf-8"))
+                fields = parse_workflow(graph)
+                available = bool(fields) and _models_available(graph)
+                group = _detect_group(graph) if available else ""
             except Exception:
                 continue
-            fields = parse_workflow(graph)
-            if not fields or not _models_available(graph):
+            if not available:
                 continue
-            group = _detect_group(graph)
             items.append({"file": path.name, "label": _preset_label(path), "group": group, "fields": fields})
     items.sort(key=lambda it: (config.GROUP_ORDER.get(it["group"], 9), -_num_prefix(it["file"]), it["file"]))
     hidden_workflows.sort(key=lambda it: it["file"])
@@ -298,9 +303,13 @@ def api_models():
                 continue
             if not isinstance(graph, dict):
                 continue
-            used = _base_model_name(graph)
-            if used:
-                group_of.setdefault(used, _detect_group(graph))
+            try:
+                used = _base_model_name(graph)
+                group = _detect_group(graph) if used else None
+            except Exception:
+                continue
+            if used and group:
+                group_of.setdefault(used, group)
 
     def scan(subdirs):
         out = []

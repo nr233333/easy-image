@@ -412,6 +412,12 @@ class WorkflowApiTests(TempEnvTestCase):
         )
         self.assertEqual(workflows._base_model_name(graph), "krea2_turbo_fp8_scaled.safetensors")
         self.assertEqual(workflows._base_model_name({}), "")
+        self.assertEqual(workflows._base_model_name({"1": {"class_type": "UNETLoader", "inputs": ["bad"]}}), "")
+        bad = config.WORKFLOW_DIR / "bad_api.json"
+        bad.write_text(json.dumps({"1": {"class_type": "UNETLoader", "inputs": ["bad"]}}), encoding="utf-8")
+        self.assertIsNone(workflows.parse_workflow({"1": {"class_type": "KSampler", "inputs": ["bad"]}}))
+        self.assertTrue(workflows.api_models()["ok"])
+        self.assertEqual(workflows.api_workflows()["items"], [])
 
 
 class LoraMetaTests(TempEnvTestCase):
