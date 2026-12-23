@@ -11,18 +11,38 @@ import config
 from errors import ApiError
 
 
-def _model_exists(subdirs, name):
+def _safe_relative_parts(name):
+    """把相对路径拆成安全片段；拒绝绝对路径、盘符、空段与 . / .. 段。"""
+    if not isinstance(name, str):
+        return None
     rel = name.replace("\\", "/")
-    if not rel or rel.startswith("/") or ".." in rel.split("/"):
+    if not rel or rel.startswith("/") or ":" in rel or "\x00" in rel:
+        return None
+    parts = rel.split("/")
+    if any(not p or p in (".", "..") for p in parts):
+        return None
+    return parts
+
+def _model_exists(subdirs, name):
+    parts = _safe_relative_parts(name)
+    if not parts:
         return False
+    rel_path = Path(*parts)
     for sd in subdirs:
-        if (config.MODELS_DIR / sd / rel).is_file():
+        base = config.MODELS_DIR / sd
+        try:
+            base_res = base.resolve()
+            target = (base / rel_path).resolve()
+            target.relative_to(base_res)
+        except (OSError, ValueError):
+            continue
+        if target.is_file():
             return True
     return False
 
 def _workflow_path(file_name):
     if (not isinstance(file_name, str) or not file_name.endswith("_api.json")
-            or "/" in file_name or "\\" in file_name or ".." in file_name):
+            or any(ch in file_name for ch in ("/", "\\", ":", "\x00")) or ".." in file_name):
         raise ApiError(400, "无效的工作流文件名")
     p = config.WORKFLOW_DIR / file_name
     if not p.is_file():
@@ -37,7 +57,7 @@ def _read_workflow_json(path):
 
 def _write_workflow(path, graph):
     text = json.dumps(graph, ensure_ascii=False, indent=2) + "\n"
-    tmp = path.with_name(path.name + ".tmp")
+    tmp = path.with_name(path.name + ".%s.tmp" % os.urandom(4).hex())
     try:
         tmp.write_text(text, encoding="utf-8")
         os.replace(str(tmp), str(path))
@@ -51,12 +71,11 @@ def _write_workflow(path, graph):
 def _resolve_output_file(rel):
     if not isinstance(rel, str) or not rel.strip():
         raise ApiError(400, "图片路径无效")
-    rel_norm = rel.replace("\\", "/")
-    parts = rel_norm.split("/")
-    if rel_norm.startswith("/") or ".." in parts or ":" in parts[0]:
+    clean = _normalize_output_name(rel)
+    if not clean:
         raise ApiError(400, "图片路径无效")
     out_root = config.OUTPUT_DIR.resolve()
-    p = (config.OUTPUT_DIR / Path(*parts)).resolve()
+    p = (config.OUTPUT_DIR / Path(*clean.split("/"))).resolve()
     try:
         p.relative_to(out_root)
     except ValueError:
@@ -80,10 +99,10 @@ def _normalize_output_name(rel):
     if not isinstance(rel, str) or not rel.strip():
         return None
     rel_norm = rel.strip().replace("\\", "/")
-    parts = rel_norm.split("/")
-    if rel_norm.startswith("/") or ".." in parts or ":" in parts[0]:
+    parts = _safe_relative_parts(rel_norm)
+    if not parts:
         return None
     if Path(rel_norm).suffix.lower() not in config.IMAGE_EXTS:
         return None
-    return "/".join(p for p in parts if p)
+    return "/".join(parts)
 

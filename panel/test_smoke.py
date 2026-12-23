@@ -43,12 +43,15 @@ class TempEnvTestCase(unittest.TestCase):
             "DB_PATH": config.DB_PATH,
             "WORKFLOW_DIR": config.WORKFLOW_DIR,
             "OUTPUT_DIR": config.OUTPUT_DIR,
+            "MODELS_DIR": config.MODELS_DIR,
         }
         config.DB_PATH = self.tmp / "panel.db"
         config.WORKFLOW_DIR = self.tmp / "workflows"
         config.OUTPUT_DIR = self.tmp / "output"
+        config.MODELS_DIR = self.tmp / "models"
         config.WORKFLOW_DIR.mkdir()
         config.OUTPUT_DIR.mkdir()
+        config.MODELS_DIR.mkdir()
         db.init_db()
 
     def tearDown(self):
@@ -137,12 +140,27 @@ class WorkflowTests(TempEnvTestCase):
 
     def test_path_validation(self):
         self.assertEqual(files._normalize_output_name("sub/a.png"), "sub/a.png")
-        for bad in ("", "../a.png", "..\\a.png", "/a.png", "C:/a.png", "a.txt", "a/b/../c.png"):
+        for bad in ("", "../a.png", "..\\a.png", "/a.png", "C:/a.png", "a/C:/b.png", "a.txt", "a/b/../c.png", "./a.png", "a//b.png"):
             self.assertIsNone(files._normalize_output_name(bad), bad)
         self.assertFalse(files._model_exists(("loras",), "../secret.safetensors"))
         self.assertFalse(files._model_exists(("loras",), "/abs.safetensors"))
-        with self.assertRaises(errors.ApiError):
+        self.assertFalse(files._model_exists(("loras",), "C:/Windows/win.ini"))
+        self.assertFalse(files._model_exists(("loras",), "D:/VibeCoding/image/CLAUDE.md"))
+        self.assertFalse(files._model_exists(("loras",), "a/../b.safetensors"))
+        fake = config.MODELS_DIR / "loras" / "Krea2" / "ok.safetensors"
+        fake.parent.mkdir(parents=True)
+        fake.write_bytes(b"x")
+        self.assertTrue(files._model_exists(("loras",), "Krea2/ok.safetensors"))
+        self.assertTrue(files._model_exists(("loras",), "Krea2\\ok.safetensors"))
+        with self.assertRaises(errors.ApiError) as cm:
             files._workflow_path("../01_api.json")
+        self.assertEqual(cm.exception.status, 400)
+        with self.assertRaises(errors.ApiError) as cm:
+            files._workflow_path("C:foo_api.json")
+        self.assertEqual(cm.exception.status, 400)
+        with self.assertRaises(errors.ApiError) as cm:
+            files._resolve_output_file("C:/x.png")
+        self.assertEqual(cm.exception.status, 400)
 
 
 class StorageTests(TempEnvTestCase):
