@@ -125,6 +125,27 @@ class WorkflowTests(TempEnvTestCase):
         self.assertEqual(saved["latent"]["height"], 4096)
         self.assertEqual(saved["sampler"]["cfg"], 50.0)
 
+    def test_apply_edits_limits_and_lora_cleanup(self):
+        graph = json.loads((ROOT / "workflows" / "27_krea2_基础通用_api.json").read_text(encoding="utf-8"))
+        fields = workflows.parse_workflow(graph)
+        with self.assertRaises(errors.ApiError):
+            workflows.apply_edits(graph, fields, {"prompt": "x" * 20001})
+        ill_graph = workflows._builtin_template("Illustrious")
+        ill_fields = workflows.parse_workflow(ill_graph)
+        with self.assertRaises(errors.ApiError):
+            workflows.apply_edits(ill_graph, ill_fields, {"negative": "x" * 4001})
+        too_many = [{"lora_name": "Krea2/l%d.safetensors" % i, "strength_model": 0.5} for i in range(25)]
+        with mock.patch.object(files, "_model_exists", return_value=True):
+            with self.assertRaises(errors.ApiError):
+                workflows.apply_edits(graph, fields, {"loras": too_many})
+            workflows.apply_edits(graph, fields, {"loras": [
+                {"lora_name": "Krea2/a.safetensors", "strength_model": 0.5},
+                {"lora_name": "Krea2/a.safetensors", "strength_model": 0.7},
+                {"lora_name": "Krea2/b.safetensors", "strength_model": 0.3},
+            ]})
+        saved = workflows.parse_workflow(graph)
+        self.assertEqual([l["lora_name"] for l in saved["loras"]], ["Krea2/a.safetensors", "Krea2/b.safetensors"])
+
     def test_clean_lora_chain(self):
         with mock.patch.object(files, "_model_exists", side_effect=lambda dirs, name: name != "missing.safetensors"):
             loras = workflows._clean_lora_chain([

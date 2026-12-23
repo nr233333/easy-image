@@ -388,12 +388,8 @@ def api_save_preset_loras(body):
 
 PRESET_EDIT_KEYS = ("prompt", "negative", "width", "height", "batch", "seed", "steps", "cfg", "denoise", "sampler_name", "scheduler", "prefix", "loras")
 
-def api_update_preset(body):
-    """修改工作流预设的提示词、画幅、采样与 LoRA 链等字段并写回文件。"""
-    if not isinstance(body, dict):
-        raise ApiError(400, "请求体格式错误")
-    path = files._workflow_path(body.get("file"))
-    edits = body.get("edits")
+
+def _clean_preset_edits(edits):
     if not isinstance(edits, dict):
         raise ApiError(400, "edits 必须是对象")
     clean = {k: edits[k] for k in PRESET_EDIT_KEYS if k in edits}
@@ -403,6 +399,15 @@ def api_update_preset(body):
         raise ApiError(400, "提示词过长（最多 20000 字）")
     if isinstance(clean.get("negative"), str) and len(clean["negative"]) > 4000:
         raise ApiError(400, "负向提示词过长（最多 4000 字）")
+    return clean
+
+
+def api_update_preset(body):
+    """修改工作流预设的提示词、画幅、采样与 LoRA 链等字段并写回文件。"""
+    if not isinstance(body, dict):
+        raise ApiError(400, "请求体格式错误")
+    path = files._workflow_path(body.get("file"))
+    clean = _clean_preset_edits(body.get("edits"))
     graph = files._read_workflow_json(path)
     fields = parse_workflow(graph)
     if not fields:
@@ -513,6 +518,10 @@ def api_create_preset(body):
 def apply_edits(graph, fields, edits):
     if not isinstance(edits, dict):
         edits = {}
+    if isinstance(edits.get("prompt"), str) and len(edits["prompt"]) > 20000:
+        raise ApiError(400, "提示词过长（最多 20000 字）")
+    if isinstance(edits.get("negative"), str) and len(edits["negative"]) > 4000:
+        raise ApiError(400, "负向提示词过长（最多 4000 字）")
     if isinstance(edits.get("prompt"), str):
         graph[fields["prompt"]["node"]]["inputs"]["text"] = edits["prompt"]
     if fields["negative"] and isinstance(edits.get("negative"), str):
@@ -536,6 +545,7 @@ def apply_edits(graph, fields, edits):
         s_in["scheduler"] = sc
 
     if isinstance(edits.get("loras"), list):
+        clean_loras = _clean_lora_chain(edits["loras"])
         orig = fields["loras"]
         old_ids = [l["node"] for l in orig]
         base_src = graph[old_ids[0]].get("inputs", {}).get("model") if old_ids else s_in.get("model")
@@ -547,16 +557,9 @@ def apply_edits(graph, fields, edits):
         next_id = max([int(k) for k in graph.keys() if str(k).isdigit()] + [0]) + 1
         prev_id = str(base_src[0])
         prev_slot = base_src[1]
-        for item in edits["loras"]:
-            if not isinstance(item, dict):
-                continue
-            name = item.get("lora_name")
-            if not isinstance(name, str) or not name.strip():
-                continue
-            name = name.strip()
-            if not files._model_exists(("loras",), name):
-                raise ApiError(400, "找不到 LoRA 文件：%s" % name)
-            strength = _clamp_num(item.get("strength_model", 1.0), 1.0, -10.0, 10.0)
+        for item in clean_loras:
+            name = item["lora_name"]
+            strength = item["strength_model"]
             nid = str(next_id)
             next_id += 1
             node_inputs = {"model": [prev_id, prev_slot], "lora_name": name, "strength_model": strength}
