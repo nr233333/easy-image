@@ -312,8 +312,8 @@ function openImageDeleteConfirm(names){
             writeLocalFavorites();
             saveFavorites();
           }
-          if(state.lbFile && names.indexOf(state.lbFile) !== -1) closeLightbox();
         }
+        if(state.lbFile && names.indexOf(state.lbFile) !== -1) closeLightbox();
         resetPick();
         renderWorks();
         toast(deleteFile
