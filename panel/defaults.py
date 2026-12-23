@@ -30,6 +30,7 @@ DEFAULT_LORA_NAMES = {
     "MushokuTensei/Sylphiette-k2-01_c1-st5000.safetensors": "希露菲叶特 · Krea 2",
     "MushokuTensei/roxy-k2-01_c1-st5000.safetensors": "洛琪希 · Krea 2",
     "WutheringWaves/Aemeath_Trio_Krea2_RAW_r32_2400.safetensors": "爱弥斯 · Krea 2（三形态）",
+    "WutheringWaves/Cartethyia&Fleurdelys_krea2_fp8_tanger.safetensors": "卡提希娅 & 芙露德莉斯 · Krea 2",
     "WutheringWaves/feixue_k2_2250.safetensors": "绯雪 · Krea 2",
     "WutheringWaves/hiyuki_wuwa_skin1_2d_lr15_step2000.safetensors": "绯雪 · 2D 皮肤",
 }
@@ -49,6 +50,7 @@ DEFAULT_LORA_NOTES = {
     "MushokuTensei/Sylphiette-k2-01_c1-st5000.safetensors": "《无职转生》希露菲叶特（Sylphiette）角色 LoRA（Krea 2 版）：触发词 sylphiette，提示词需写触发词并补发色、发型、服装等外观描述。示例权重 0.85（作者样例：10 步、CFG 1、euler / simple、1152×1920 或 1920×1080）；可与其他 Krea 2 风格 LoRA 叠用。",
     "MushokuTensei/roxy-k2-01_c1-st5000.safetensors": "《无职转生》洛琪希（Roxy Migurdia）角色 LoRA（Krea 2 版）：触发词 roxy，提示词需写触发词并补蓝发双麻花辫等外观描述。示例权重 0.9（作者样例：10 步、CFG 1、euler / simple、1152×1920，提示词以 masterpiece, best quality 开头）；可与其他 Krea 2 风格 LoRA 叠用。",
     "WutheringWaves/Aemeath_Trio_Krea2_RAW_r32_2400.safetensors": "《鸣潮》爱弥斯（Aemeath）Krea 2 三形态角色 LoRA（RAW BF16，rank 32，2400 步）：默认原皮歌姬 Aemeath、幼年小爱（冬装）LittleAme、学院服 AcademyAme。推荐权重 0.75–0.85（便服/换装 0.55–0.65）；作者推荐 Krea 2 Turbo + Euler / Euler a、7–8 步、CFG 1.0。",
+    "WutheringWaves/Cartethyia&Fleurdelys_krea2_fp8_tanger.safetensors": "《鸣潮》卡提希娅（Cartethyia）& 芙露德莉斯（Fleurdelys）双形态角色 LoRA（Krea 2 版，tanger）：少女形态用 Cartethyia (wuthering waves)（金发辫子、尖耳蓝眼、白裙、蓝白荆棘小冠、黑额印）；成年形态用 Fleurdelys (wuthering waves)（蓝色悬浮尖刺头环、黑白长裙、额角、赤脚、珠宝）；双人同框写 2girls 并同时写两人外观。无独立触发词，作者未标注权重，建议 0.8–1.0 起试。",
     "WutheringWaves/feixue_k2_2250.safetensors": "《鸣潮》绯雪（Hiyuki / Feixue）角色 LoRA（Krea 2 版）：提示词以 Feixue (Hiyuki) from Wuthering Waves 开头（无独立触发词）；红白默认形态作者推荐权重 0.85，冰蓝形态 0.55–0.68（靠提示词切换）；服装未焊死可换现代装；与风格 LoRA 叠加总权重 ≤1.9（先锁角色权重）。工作流 01/29 用 1.0；采样 euler / simple / 8 步 / CFG 1。",
     "WutheringWaves/hiyuki_wuwa_skin1_2d_lr15_step2000.safetensors": "《鸣潮》绯雪（Hiyuki）一阶段月沉霜 2D 皮肤 LoRA（Krea 2 版，kifee）：触发词 hiyuki_wuwa；作者推荐 Model 权重 0.75–1.0、CLIP 1.0（私服或叠强画风 0.80–1.0），负向留空（ConditioningZeroOut）。可选外观词：原皮 long loose silver hair，高马尾 silver high ponytail with red ribbons，红瞳补救 vivid luminous rose-crimson eyes with clear ruby-red irises；换私服时直接省略原皮饰品词，不要写 no headband 等否定词。工作流 18 用 0.9。",
 }
@@ -76,6 +78,7 @@ DEFAULT_LORA_TRIGGERS = {
     "MushokuTensei/Sylphiette-k2-01_c1-st5000.safetensors": "sylphiette",
     "MushokuTensei/roxy-k2-01_c1-st5000.safetensors": "roxy",
     "WutheringWaves/Aemeath_Trio_Krea2_RAW_r32_2400.safetensors": "Aemeath, LittleAme, AcademyAme",
+    "WutheringWaves/Cartethyia&Fleurdelys_krea2_fp8_tanger.safetensors": "Cartethyia (wuthering waves), Fleurdelys (wuthering waves)",
     "WutheringWaves/feixue_k2_2250.safetensors": "Feixue (Hiyuki) from Wuthering Waves",
     "WutheringWaves/hiyuki_wuwa_skin1_2d_lr15_step2000.safetensors": "hiyuki_wuwa",
 }
@@ -97,6 +100,7 @@ DEFAULT_LORA_CATEGORIES = {
     "MushokuTensei/Sylphiette-k2-01_c1-st5000.safetensors": "角色",
     "MushokuTensei/roxy-k2-01_c1-st5000.safetensors": "角色",
     "WutheringWaves/Aemeath_Trio_Krea2_RAW_r32_2400.safetensors": "角色",
+    "WutheringWaves/Cartethyia&Fleurdelys_krea2_fp8_tanger.safetensors": "角色",
     "WutheringWaves/feixue_k2_2250.safetensors": "角色",
     "WutheringWaves/hiyuki_wuwa_skin1_2d_lr15_step2000.safetensors": "角色",
 }
