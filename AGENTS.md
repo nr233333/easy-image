@@ -55,7 +55,7 @@ ComfyUI\.venv\Scripts\python.exe panel\server.py --open
 - `panel/handler.py`：`Handler`（静态文件、`/api/*` 路由、`/comfy/*` 代理）。
 - `panel/static/index.html`：单页 DOM 结构，只加载 `/style.css` 与 `<script type="module" src="/js/main.js">`。
 - `panel/static/style.css`：全部样式（主题变量在顶部 `:root` / `html[data-dark]`）。
-- `panel/static/js/`：原生 ES 模块前端（无打包、无构建）：
+- `panel/static/js/`：原生 ES 模块前端（无打包、无构建；`state.lorasAll` 随 `/api/models` 刷新同步，隐藏 LoRA 后立即从创作台与工作流添加列表移除）：
   - `core.js`：常量、工具（`$`/`esc`/`copyText` 等）、`fetchJson`/`postJson`、全局 `state`、主题、ComfyUI 状态、`savePref`/`saveFavorites`/`loadServerState`、`presetByFile`/`modelGroupName`/`formatDateTime`/`setNavActive`。
   - `studio.js`：创作台草稿、底模/预设选择、参数、LoRA 列表与提示词/参数事件（含 `loadPresets`、`renderPreset`、`applyWorkflowsData`、`tempPresetForGroup`、`activatePreset`、`saveDraft`/`restoreDraft`）。
   - `ui.js`：通用确认弹窗、捐赠、关于弹窗。
@@ -80,8 +80,8 @@ ComfyUI\.venv\Scripts\python.exe panel\server.py --open
 - `_models_available(graph)` 检查 `UNETLoader`/`UnetLoaderGGUF`/`CheckpointLoaderSimple`/`CLIPLoader`/`VAELoader`/`LoraLoader*`/`UpscaleModelLoader` 引用的文件都在 `ComfyUI/models/<对应子目录>` 下；缺失则 `api_workflows()` **直接跳过**该预设（用户看不到）。示例预设依赖这一点。
 - `_detect_group(graph)`：`UNETLoader` 的 `unet_name` 含 `redmix` → `Krea 2 RedMix 3.0`，含 `krea2` → `Krea 2`，`CheckpointLoaderSimple` → `Illustrious`，否则 `其他`。`_available_base_groups()` 扫描 `models/{diffusion_models,checkpoints,unet}` 的文件名，用 `_model_group_from_name` 做同样的子串判定，供左侧底模列表使用。
 - `api_workflows()` 返回 `items`（含 `fields`，按 `GROUP_ORDER` 分组、同组按文件名数字前缀倒序）、`templates`（按分组的内置基础模板 fields，前端临时工作流草稿直接使用）、`hidden_workflows`、`loras`（posix 相对路径）、`samplers`、`schedulers`、`upscale_models`、`default_upscale_model`、`base_groups`。
-- `apply_edits(graph, fields, edits)` 是写回/提交前的核心：修改提示词、负向、latent（width/height 64–4096，batch 1–8）、采样参数（seed/steps 1–200/cfg 0–50/denoise 0–1、sampler/scheduler 白名单）、LoRA 链（删除旧节点、重新创建，`LoraLoader` 或 `LoraLoaderModelOnly`，最多 24 支，强度 -10..10；单条上限在 `_clean_lora_chain`/`apply_edits` 内校验）、保存前缀（禁止 `..`、以斜杠开头和盘符）。`_write_workflow` 用同目录 `.tmp` + `os.replace` 原子写入。
-- `api_create_preset` 从已有 `from` 工作流或 `_builtin_template(group)` 生成新文件 `NN_name_api.json`（编号 = 现有最大编号 + 1），重置提示词为空、LoRA 为空、`prefix = name`、默认采样参数（`_default_sampler(group)`）；在 `WORKFLOW_LOCK` 内 `mkdir` 并写入，目录不存在也能创建。
+- `apply_edits(graph, fields, edits)` 是写回/提交前的核心：提示词/负向提示词分别限制 20000/4000 字（`/api/generate` 同样生效）、latent（width/height 64–4096，batch 1–8）、采样参数（seed/steps 1–200/cfg 0–50/denoise 0–1、sampler/scheduler 白名单）、LoRA 链（经 `_clean_lora_chain` 校验存在性、去重、最多 24 支、强度 -10..10，再删除旧节点重建 `LoraLoader` 或 `LoraLoaderModelOnly`）、保存前缀（禁止 `..`、以斜杠开头和盘符）。`_write_workflow` 用同目录唯一随机 `.tmp` + `os.replace` 原子写入；`api_save_preset_loras`、`api_update_preset`、`api_create_preset`、`_remove_lora_from_workflows` 及工作流删除均在 `config.WORKFLOW_LOCK`（RLock）内进行。
+- `api_create_preset` 从已有 `from` 工作流或 `_builtin_template(group)` 生成新文件 `NN_name_api.json`（编号 = 现有最大编号 + 1），先重置提示词为空、LoRA 为空、`prefix = name`、默认采样参数（`_default_sampler(group)`），再按可选 `edits`（经 `_clean_preset_edits` 校验）写入；全程在 `WORKFLOW_LOCK` 内 `mkdir` 并写入，校验或写入失败不会留下孤儿文件。
 - 内置模板只在后端 `_builtin_template` 维护，经 `/api/workflows` 的 `templates` 下发；前端 `state.templates` 由 `applyWorkflowsData(data)` 更新，`tempPresetForGroup(group)` 从它深拷贝构造临时预设，`hasInlineTemplate(group)` 判断是否有内置模板，不再写死分组/默认参数。`Illustrious` 属历史兼容，README 文档不涉及。默认采样由 `_default_sampler(group)` 给出：Krea 2 / RedMix `euler/simple/8/cfg 1.0`；Illustrious `dpmpp_2m/karras/25/cfg 6.0`。
 
 ### 生成
@@ -126,7 +126,7 @@ ComfyUI\.venv\Scripts\python.exe panel\server.py --open
 | POST | `/api/favorites` | `{favorites:[names]}` | 全量替换收藏 |
 | POST | `/api/prefs` | `{prefs:{k:v}}` | upsert 字符串偏好（key≤60、value≤300） |
 | POST | `/api/preset_update` | `{file, edits}` | 校验、应用 edits 并写回 `workflows/*_api.json`，返回最新 `fields` |
-| POST | `/api/preset_create` | `{from? , group?, name}` | 新建预设文件；`from` 为模板工作流或 `group` 用内置模板 |
+| POST | `/api/preset_create` | `{from?, group?, name, edits?}` | 新建预设文件；`from` 为模板工作流或 `group` 用内置模板；可选 `edits` 一次校验并写入（失败不会生成文件），全程持有 `WORKFLOW_LOCK` |
 | POST | `/api/preset_loras` | `{file, loras}` | 旧接口，仅更新 LoRA 链（前端已不使用，保留兼容） |
 | POST | `/api/lora_names`、`/api/lora_notes`、`/api/lora_categories`、`/api/lora_triggers` | `{name, ...}` | 写 LoRA 自定义元数据；空值删除记录；分类须在 `LORA_CATEGORIES` 中 |
 | POST | `/api/lora_delete` | `{name, delete_file}` | 隐藏或删除 LoRA 文件并从引用它的预设移除 |
@@ -167,6 +167,7 @@ ComfyUI\.venv\Scripts\python.exe panel\server.py --open
 
 ## 7. 硬编码约定与已知限制（改代码前必读）
 
+- **路径校验**：`files._model_exists` 拒绝绝对路径、盘符/冒号、空段及 `.`/`..` 段，并在 `resolve()` 后确认仍在 `MODELS_DIR/<subdir>` 内；`files._workflow_path`、`files._normalize_output_name`、`files._resolve_output_file` 同样拒绝盘符与越界段。`files._delete_file_flag(body)` 要求 `delete_file` 严格为布尔值（缺少为 false，其他类型返回 400）。
 - **路径**：统一定义在 `panel/config.py`（`PANEL_DIR`、`ROOT = PANEL_DIR.parent`、`WORKFLOW_DIR = ROOT/workflows`、`COMFY_DIR = ROOT/ComfyUI`、`DB_PATH = PANEL_DIR/data/panel.db`、`TEMP_DIR = ROOT/temp`）；模块内通过 `config.X` 访问，便于测试替换。
 - **内置模板模型名**（`_builtin_template`）：Krea 2 用 `krea2_turbo_fp8_scaled.safetensors` + `qwen3vl_4b_fp8_scaled.safetensors` + `qwen_image_vae.safetensors`；RedMix 3.0 用 `Krea2RedMix3.0-fp8-scaled-ComfyUI.safetensors`；Illustrious 分支用 `Illustrious-XL-v2.0.safetensors`（历史兼容，文档不涉及，示例也不提供）。分组识别依赖这些文件名中的 `krea2`/`redmix` 子串。
 - **Windows/AMD 假设**：`api_comfy_start` 要求 `VENV_PYTHON = COMFY_DIR/.venv/Scripts/python.exe`，设置 `PYTHONUTF8=1` 与 `HIP_VISIBLE_DEVICES=1`，启动 `main.py`；`_comfy_listening_pids` 调 `netstat -ano -p TCP`，`_comfy_stop` 调 `taskkill /PID ... /T /F`；`createflags` 为 Windows 专用。Linux/非 `.venv` 环境下这些功能会失败。

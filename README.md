@@ -73,7 +73,7 @@ git clone <你的仓库地址> EasyImage
 
 安装完成后先自行启动一次，确认浏览器能打开 `http://127.0.0.1:8188`，并确认至少出过一张图，说明后端与模型加载链路正常。
 
-> **关于面板的「启动」按钮**：面板自动启动/重启 ComfyUI 时要求存在 `ComfyUI/.venv/Scripts/python.exe`，并会设置 `HIP_VISIBLE_DEVICES=1`（作者为 AMD 多设备环境配置）。如果你使用 ComfyUI 便携包或其他 Python 环境，或你的 AMD 机器只有一张显卡，请**自行手动启动 ComfyUI**，面板检测到 8188 在线后即可正常连接和使用；此时不要点击页面上的「启动」，也不要开启设置里的「每图一进程」。如需修复自动启动，可把 `panel/server.py` 中的 `HIP_VISIBLE_DEVICES` 改为 `0` 或删除该行，并让虚拟环境路径与实际一致。
+> **关于面板的「启动」按钮**：面板自动启动/重启 ComfyUI 时要求存在 `ComfyUI/.venv/Scripts/python.exe`，并会设置 `HIP_VISIBLE_DEVICES=1`（作者为 AMD 多设备环境配置）。如果你使用 ComfyUI 便携包或其他 Python 环境，或你的 AMD 机器只有一张显卡，请**自行手动启动 ComfyUI**，面板检测到 8188 在线后即可正常连接和使用；此时不要点击页面上的「启动」，也不要开启设置里的「每图一进程」。如需修复自动启动，可把 `panel/comfy.py` 中的 `HIP_VISIBLE_DEVICES` 改为 `0` 或删除该行，并让虚拟环境路径与实际一致。
 
 ### 3. 下载底模与配套模型
 
@@ -120,6 +120,7 @@ LoRA 放到 `ComfyUI/models/loras/` 下对应子目录，均为可选。本仓�
 
 | LoRA 路径（相对 `ComfyUI/models/loras/`） | 说明 | 大小 | 下载 |
 |---|---|---|---|
+| `Krea2/krea2_auroraNostalgia(极光旧梦)-AURORAL-1.3.safetensors` | 极光旧梦 v1.3（完整权重，面板已内置说明） | 见模型页 | [Civitai](https://civitai.com/models/3001800) / [Hugging Face](https://huggingface.co/wangyunf/AURORAL-Nostalgia) |
 | `Krea2/krea2-masterpieces-v51.safetensors` | 杰作风格 / 提升画面完成度 | 约 205 MiB | [Civitai](https://civitai.com/models/929497?modelVersionId=3077110) |
 | `Krea2/m87_lora_v1.safetensors` | M87 通用审美增强 | 约 218 MiB | [Civitai](https://civitai.com/models/2761579?modelVersionId=3107943) |
 | `Krea2/ba_style_krea2_v1.safetensors` | BA（蔚蓝档案）画风 | 约 219 MiB | [Civitai](https://civitai.com/models/2284180?modelVersionId=3093638) |
