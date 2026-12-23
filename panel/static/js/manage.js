@@ -68,6 +68,8 @@ function loadModels(force){
     if($("loraModal").classList.contains("show")) $("loraModalBody").innerHTML = '<div class="works-empty">读取中…</div>';
     fetchJson("/api/models").then(function(data){
       state.models = data;
+      /* /api/models 已过滤隐藏 LoRA；同步创作台/工作流编辑器使用的可见 LoRA 列表 */
+      state.lorasAll = (data.loras || []).map(function(x){ return x.name; });
       if($("modelsModal").classList.contains("show")) renderModelsModal();
       if($("loraModal").classList.contains("show")) renderLoraListModal();
     }).catch(function(err){
