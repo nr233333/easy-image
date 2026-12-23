@@ -1,3 +1,7 @@
+将本项目克隆到本机之后，部署只需要跟AI说一句话: 请完整读取本目录下的AGENTS.md，严格按里面的规则一步步执行（先回答问题、每步先说明并等我确认、只在当前目录内操作、下载前先测连通性与速度、连不上先问我有没有梯子）；
+
+以下内容为传统README内容
+
 # Easy Image · 本地 AI 生图控制台
 
 Easy Image 是一个运行在本机的 ComfyUI 网页控制台，面向 **Krea 2 / Krea 2 RedMix 3.0** 文生图工作流：把底模、工作流预设、LoRA、提示词与生成参数整理成一个页面，支持生成进度、2K/4K 放大、作品画廊、参数快照、提示词库与作品对比。
@@ -54,6 +58,8 @@ Easy Image 是一个运行在本机的 ComfyUI 网页控制台，面向 **Krea 2
 
 ## 安装步骤
 
+> 推荐直接让 AI 代为部署：按 `AGENTS.md` 第 3 节逐步引导，每一步先说明并等你确认，下载前先测连通性与速度，能自动完成的（克隆 ComfyUI、建虚拟环境、安装 PyTorch、下载模型、启动验收）都由 AI 在本目录内完成。下面是人工部署的参考步骤。
+
 ### 1. 获取本仓库
 
 把本仓库克隆到任意目录，下文称这个目录为 `<工作目录>`：
@@ -71,13 +77,15 @@ git clone <你的仓库地址> EasyImage
 - 官方安装文档：<https://docs.comfy.org/installation>
 - 官方仓库：<https://github.com/Comfy-Org/ComfyUI>
 
+手动安装的基本流程：克隆官方仓库到 `ComfyUI/`（实测 `v0.49.0`），用 Python 3.12 在 `ComfyUI/.venv` 建虚拟环境，按显卡安装对应的 PyTorch（AMD 参考官方文档 "AMD GPUs (Windows, ROCm 10.0)" 路线；NVIDIA 安装对应 CUDA 版；不要混装其他后端），再在 `.venv` 内安装 `ComfyUI/requirements.txt`。如果让 AI 部署，这些会由 AI 按 `AGENTS.md` 第 3 节自动检测显卡后完成。
+
 安装完成后先自行启动一次，确认浏览器能打开 `http://127.0.0.1:8188`，并确认至少出过一张图，说明后端与模型加载链路正常。
 
-> **关于面板的「启动」按钮**：面板自动启动/重启 ComfyUI 时要求存在 `ComfyUI/.venv/Scripts/python.exe`，并会设置 `HIP_VISIBLE_DEVICES=1`（作者为 AMD 多设备环境配置）。如果你使用 ComfyUI 便携包或其他 Python 环境，或你的 AMD 机器只有一张显卡，请**自行手动启动 ComfyUI**，面板检测到 8188 在线后即可正常连接和使用；此时不要点击页面上的「启动」，也不要开启设置里的「每图一进程」。如需修复自动启动，可把 `panel/comfy.py` 中的 `HIP_VISIBLE_DEVICES` 改为 `0` 或删除该行，并让虚拟环境路径与实际一致。
+> **关于面板的「启动」按钮**：面板自动启动/重启 ComfyUI 时要求存在 `ComfyUI/.venv/Scripts/python.exe`。作者环境为 AMD 多卡，因此 `start_comfyui.bat`、`启动EI面板.bat` 与 `panel/comfy.py` 默认设置 `HIP_VISIBLE_DEVICES=1`；只有一张 AMD 显卡时请把三处改为 `0` 或删除该设置，NVIDIA 机器可删除。如果你使用 ComfyUI 便携包或其他 Python 环境导致 `.venv` 路径不存在，请**自行手动启动 ComfyUI**，面板检测到 8188 在线后即可正常连接和使用；此时不要点击页面上的「启动」，也不要开启设置里的「每图一进程」。
 
 ### 3. 下载底模与配套模型
 
-所有文件放到 `ComfyUI/models/` 下对应子目录，**文件名与相对路径必须与下表一致**。面板按文件名识别底模分组，示例预设也按这些路径引用模型；改名或放错目录会导致模型/预设不显示。
+所有文件放到 `ComfyUI/models/` 下对应子目录，**文件名与相对路径必须与下表一致**。面板按文件名识别底模分组，示例预设也按这些路径引用模型；改名或放错目录会导致模型/预设不显示。优先下载下表前三项基础三件套（共约 17.4 GiB）；下载前建议先测连通性与速度（让 AI 部署时它会自动测速、告知大小与耗时并在你确认后再下载）。
 
 | 放置路径（相对 `ComfyUI/models/`） | 用途 | 大小 | 下载 |
 |---|---|---|---|
@@ -111,7 +119,8 @@ LoRA 放到 `ComfyUI/models/loras/` 下对应子目录，均为可选。本仓�
 | LoRA 路径（相对 `ComfyUI/models/loras/`） | 说明 | 大小 | 下载 |
 |---|---|---|---|
 | `WutheringWaves/feixue_k2_2250.safetensors` | 绯雪角色 LoRA（Krea 2） | 约 218 MiB | [Civitai](https://civitai.com/models/3073265?modelVersionId=3501413) |
-| `Krea2/krea2_auroraNostalgia(极光旧梦)-AURORAL-1.1.safetensors` | 极光旧梦风格 | 约 872 MiB | [Civitai](https://civitai.com/models/3001800?modelVersionId=3428650) / [Hugging Face](https://huggingface.co/wangyunf/AURORAL-Nostalgia) |
+| `Krea2/krea2_auroraNostalgia(极光旧梦)-AURORAL-1.3.safetensors` | **★ 推荐** 极光旧梦 v1.3（完整权重，修复服饰缺陷与阴阳脸；面板已内置说明） | 约 872 MiB | [Civitai](https://civitai.com/api/download/models/3518667?fileId=3436343) / [Hugging Face](https://huggingface.co/wangyunf/AURORAL-Nostalgia) |
+| `Krea2/krea2_auroraNostalgia(极光旧梦)-AURORAL-1.1.safetensors` | 极光旧梦风格（旧版，推荐优先选 1.3） | 约 872 MiB | [Civitai](https://civitai.com/models/3001800?modelVersionId=3428650) / [Hugging Face](https://huggingface.co/wangyunf/AURORAL-Nostalgia) |
 | `Krea2/Krea_2_in_real_krea2_3320272_epoch_20.safetensors` | Anime in Real 写实化风格 | 约 218 MiB | [Civitai](https://civitai.com/models/1979448?modelVersionId=3341474) |
 | `Krea2/z3zz4-k2-4_c1-st5000.safetensors` | Z3ZZ4 二次元画风（选 `st5000` 文件） | 约 448 MiB | [Civitai](https://civitai.com/models/2771337?modelVersionId=3120222) |
 | `Krea2/detail_slider_krea2_loraholic.safetensors` | 细节滑块 | 约 21 MiB | [Hugging Face](https://huggingface.co/INFOMSG/detail_slider_krea2_loraholic) |
@@ -120,8 +129,11 @@ LoRA 放到 `ComfyUI/models/loras/` 下对应子目录，均为可选。本仓�
 
 | LoRA 路径（相对 `ComfyUI/models/loras/`） | 说明 | 大小 | 下载 |
 |---|---|---|---|
-| `Krea2/krea2_auroraNostalgia(极光旧梦)-AURORAL-1.3.safetensors` | 极光旧梦 v1.3（完整权重，面板已内置说明） | 见模型页 | [Civitai](https://civitai.com/models/3001800) / [Hugging Face](https://huggingface.co/wangyunf/AURORAL-Nostalgia) |
 | `Krea2/krea2-masterpieces-v51.safetensors` | 杰作风格 / 提升画面完成度 | 约 205 MiB | [Civitai](https://civitai.com/models/929497?modelVersionId=3077110) |
+| `Krea2/K2-CG.safetensors` | 数字 CG（厚涂写实 CG 质感 + 原创角色） | 约 224 MiB | [Civitai](https://civitai.com/api/download/models/3430727?fileId=3326553) |
+| `Krea2/Mrpopo's retro anime_s050.safetensors` | Mrpopo 复古动漫风格（触发词 `retro`） | 约 218 MiB | [Civitai](https://civitai.com/api/download/models/3412316?fileId=3304637) |
+| `WutheringWaves/Aemeath_Trio_Krea2_RAW_r32_2400.safetensors` | 爱弥斯三形态角色 LoRA（Krea 2，触发词 `Aemeath, LittleAme, AcademyAme`） | 约 224 MiB | [Civitai](https://civitai.com/api/download/models/3519599?fileId=3437566) |
+| `WutheringWaves/Cartethyia&Fleurdelys_krea2_fp8_tanger.safetensors` | 卡提希娅 & 芙露德莉斯双形态角色 LoRA（Krea 2） | 约 109 MiB | [Civitai](https://civitai.com/api/download/models/3436893?fileId=3334022) |
 | `Krea2/m87_lora_v1.safetensors` | M87 通用审美增强 | 约 218 MiB | [Civitai](https://civitai.com/models/2761579?modelVersionId=3107943) |
 | `Krea2/ba_style_krea2_v1.safetensors` | BA（蔚蓝档案）画风 | 约 219 MiB | [Civitai](https://civitai.com/models/2284180?modelVersionId=3093638) |
 | `Krea2/rda v1.2.safetensors` | 真实细节二次元 | 约 224 MiB | [Civitai](https://civitai.com/models/2969802?modelVersionId=3381693) |
@@ -131,6 +143,8 @@ LoRA 放到 `ComfyUI/models/loras/` 下对应子目录，均为可选。本仓�
 | `MushokuTensei/Sylphiette-k2-01_c1-st5000.safetensors` | 希露菲叶特角色 LoRA（Krea 2） | 约 224 MiB | [Civitai](https://civitai.com/models/3065492?modelVersionId=3490202) |
 
 > 把 LoRA 放进表格中的子目录（`Krea2/`、`WutheringWaves/`、`MushokuTensei/`），可自动匹配面板内置的中文说明与触发词；放在其他目录也能在面板里手动添加，只是示例预设引用的路径对不上，预设会被判定为“模型缺失”而不显示。
+>
+> 下载 LoRA 可以选择让 AI 代下或自己下载：让 AI 代下时，Civitai 文件需要 API Token（登录后点击右上角头像 → Account settings → API Keys 生成，Token 只用于当次下载，不会写入文件）；自己下载时，让 AI 把对应下载链接和保存路径发给你即可。
 
 <details>
 <summary>LoRA SHA256 校验值（可选）</summary>
@@ -165,7 +179,7 @@ Sylphiette-k2-01_c1-st5000.safetensors                       046EA287944322D8D4D
 2. **检查并启动 ComfyUI**：没有 `ComfyUI\main.py` 或 `.venv` 时提示“未检测到 ComfyUI”，以离线模式启动面板；已在运行则提示“已在运行”；未运行时最小化启动并等待 8188 就绪，显示“ComfyUI 启动成功”或失败/超时提示。
 3. **启动面板**：控制台输出“面板启动成功：http://127.0.0.1:8765/（已自动打开浏览器）”。没装 ComfyUI 但电脑有 Python 时同样可以打开面板页面（状态显示离线）。
 
-> 便携版 Python 保存在 `python/`，已加入 `.gitignore`，不含 tkinter，但面板后端只需要标准库，功能不受影响。`HIP_VISIBLE_DEVICES=1` 适用于作者的 AMD 环境（其他环境请手动启动 ComfyUI 并删除该行或改为你的设备编号）。
+> 便携版 Python 保存在 `python/`，已加入 `.gitignore`，不含 tkinter，但面板后端只需要标准库，功能不受影响。`HIP_VISIBLE_DEVICES=1` 适用于作者的 AMD 多卡环境；只有一张 AMD 显卡时请把 `start_comfyui.bat`、`启动EI面板.bat` 与 `panel/comfy.py` 三处改为 `0` 或删除该设置，NVIDIA 机器可删除。
 
 也可以直接启动面板服务。确认 ComfyUI 已启动（或在面板里手动点「启动」，见上文说明），然后在 `<工作目录>` 执行：
 
