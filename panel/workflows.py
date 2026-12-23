@@ -371,15 +371,16 @@ def api_save_preset_loras(body):
     """把 LoRA 链写回工作流预设文件（仅改 LoRA 节点与 KSampler 的 model 连接）。"""
     if not isinstance(body, dict):
         raise ApiError(400, "请求体格式错误")
-    path = files._workflow_path(body.get("file"))
-    loras = _clean_lora_chain(body.get("loras"))
-    graph = files._read_workflow_json(path)
-    fields = parse_workflow(graph)
-    if not fields:
-        raise ApiError(400, "无法解析该工作流")
-    apply_edits(graph, fields, {"loras": loras})
-    files._write_workflow(path, graph)
-    saved = parse_workflow(graph)
+    with config.WORKFLOW_LOCK:
+        path = files._workflow_path(body.get("file"))
+        loras = _clean_lora_chain(body.get("loras"))
+        graph = files._read_workflow_json(path)
+        fields = parse_workflow(graph)
+        if not fields:
+            raise ApiError(400, "无法解析该工作流")
+        apply_edits(graph, fields, {"loras": loras})
+        files._write_workflow(path, graph)
+        saved = parse_workflow(graph)
     return {
         "ok": True,
         "file": path.name,
@@ -406,15 +407,16 @@ def api_update_preset(body):
     """修改工作流预设的提示词、画幅、采样与 LoRA 链等字段并写回文件。"""
     if not isinstance(body, dict):
         raise ApiError(400, "请求体格式错误")
-    path = files._workflow_path(body.get("file"))
-    clean = _clean_preset_edits(body.get("edits"))
-    graph = files._read_workflow_json(path)
-    fields = parse_workflow(graph)
-    if not fields:
-        raise ApiError(400, "无法解析该工作流")
-    apply_edits(graph, fields, clean)
-    files._write_workflow(path, graph)
-    saved = parse_workflow(graph)
+    with config.WORKFLOW_LOCK:
+        path = files._workflow_path(body.get("file"))
+        clean = _clean_preset_edits(body.get("edits"))
+        graph = files._read_workflow_json(path)
+        fields = parse_workflow(graph)
+        if not fields:
+            raise ApiError(400, "无法解析该工作流")
+        apply_edits(graph, fields, clean)
+        files._write_workflow(path, graph)
+        saved = parse_workflow(graph)
     return {"ok": True, "file": path.name, "fields": saved}
 
 def _next_workflow_num():

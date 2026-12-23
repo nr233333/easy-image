@@ -16,30 +16,31 @@ from errors import ApiError
 def _remove_lora_from_workflows(key):
     """从所有引用该 LoRA 的工作流预设中移除它并写回文件，返回被修改的文件名列表。"""
     changed = []
-    if not config.WORKFLOW_DIR.is_dir():
-        return changed
     norm_key = key.replace("\\", "/")
-    for path in sorted(config.WORKFLOW_DIR.glob("*_api.json")):
-        try:
-            graph = json.loads(path.read_text(encoding="utf-8"))
-        except Exception:
-            continue
-        fields = workflows.parse_workflow(graph)
-        if not fields:
-            continue
-        loras = fields.get("loras") or []
-        if not any(str(l.get("lora_name") or "").replace("\\", "/") == norm_key for l in loras):
-            continue
-        kept = [
-            {"lora_name": l["lora_name"], "strength_model": l.get("strength_model", 1.0)}
-            for l in loras if str(l.get("lora_name") or "").replace("\\", "/") != norm_key
-        ]
-        try:
-            workflows.apply_edits(graph, fields, {"loras": kept})
-            files._write_workflow(path, graph)
-            changed.append(path.name)
-        except Exception:
-            continue
+    with config.WORKFLOW_LOCK:
+        if not config.WORKFLOW_DIR.is_dir():
+            return changed
+        for path in sorted(config.WORKFLOW_DIR.glob("*_api.json")):
+            try:
+                graph = json.loads(path.read_text(encoding="utf-8"))
+            except Exception:
+                continue
+            fields = workflows.parse_workflow(graph)
+            if not fields:
+                continue
+            loras = fields.get("loras") or []
+            if not any(str(l.get("lora_name") or "").replace("\\", "/") == norm_key for l in loras):
+                continue
+            kept = [
+                {"lora_name": l["lora_name"], "strength_model": l.get("strength_model", 1.0)}
+                for l in loras if str(l.get("lora_name") or "").replace("\\", "/") != norm_key
+            ]
+            try:
+                workflows.apply_edits(graph, fields, {"loras": kept})
+                files._write_workflow(path, graph)
+                changed.append(path.name)
+            except Exception:
+                continue
     return changed
 
 def api_lora_delete(body):
@@ -131,7 +132,8 @@ def api_workflow_delete(body):
             conn.close()
         return {"ok": True, "hidden": True, "deleted_files": []}
 
-    deleted = _delete_workflow_local_files(path)
+    with config.WORKFLOW_LOCK:
+        deleted = _delete_workflow_local_files(path)
     conn = db._open_db()
     try:
         with conn:

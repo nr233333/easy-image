@@ -13,6 +13,7 @@ import json
 import sqlite3
 import sys
 import tempfile
+import threading
 import unittest
 import zipfile
 from pathlib import Path
@@ -366,6 +367,24 @@ class WorkflowApiTests(TempEnvTestCase):
         self.assertEqual(res["fields"]["save"]["filename_prefix"], "我的预设")
         self.assertEqual(res["fields"]["loras"], [])
         self.assertEqual(res["fields"]["sampler"]["steps"], 8)
+
+    def test_concurrent_preset_updates_are_serialized(self):
+        target = config.WORKFLOW_DIR / "01_lock_api.json"
+        target.write_text((ROOT / "workflows" / "27_krea2_基础通用_api.json").read_text(encoding="utf-8"), encoding="utf-8")
+        errs = []
+        def worker(text):
+            try:
+                workflows.api_update_preset({"file": target.name, "edits": {"prompt": text}})
+            except Exception as e:
+                errs.append(e)
+        threads = [threading.Thread(target=worker, args=("prompt-%d" % i,)) for i in range(4)]
+        for t in threads: t.start()
+        for t in threads: t.join()
+        self.assertEqual(errs, [])
+        data = json.loads(target.read_text(encoding="utf-8"))
+        texts = [n["inputs"].get("text") for n in data.values() if isinstance(n, dict) and n.get("class_type") == "CLIPTextEncode"]
+        self.assertIn(texts[0], {"prompt-0", "prompt-1", "prompt-2", "prompt-3"})
+        self.assertEqual(list(config.WORKFLOW_DIR.glob("*.tmp")), [])
 
     def test_base_model_name(self):
         graph = json.loads(

@@ -21,7 +21,7 @@ DB_PATH = PANEL_DIR / "data" / "panel.db"
 JOB_TTL = 24 * 3600
 MAX_REQUEST_BYTES = 64 * 1024 * 1024
 MAX_ZIP_BYTES = 512 * 1024 * 1024
-WORKFLOW_LOCK = threading.Lock()
+WORKFLOW_LOCK = threading.RLock()
 
 COMFY_URL = "http://127.0.0.1:8188"
 OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
