@@ -24,6 +24,10 @@ import snapshots
 import workflows
 from errors import ApiError, ComfyUnavailable
 
+# 供自动重启（server.py --reload 后端监听）判断当前是否有请求进行中
+ACTIVE_REQUESTS = 0
+LAST_ACTIVE_AT = 0.0
+
 
 class Handler(BaseHTTPRequestHandler):
     server_version = "Panel/1.0"
@@ -75,6 +79,15 @@ class Handler(BaseHTTPRequestHandler):
         self._dispatch("POST")
 
     def _dispatch(self, method):
+        global ACTIVE_REQUESTS, LAST_ACTIVE_AT
+        ACTIVE_REQUESTS += 1
+        try:
+            self._dispatch_inner(method)
+        finally:
+            ACTIVE_REQUESTS -= 1
+            LAST_ACTIVE_AT = time.time()
+
+    def _dispatch_inner(self, method):
         parsed = urllib.parse.urlsplit(self.path)
         path = parsed.path
         query = urllib.parse.parse_qs(parsed.query)
@@ -133,6 +146,8 @@ class Handler(BaseHTTPRequestHandler):
                     return self._json(200, db.api_save_lora_category(self._read_json()))
                 if path == "/api/lora_triggers":
                     return self._json(200, db.api_save_lora_trigger(self._read_json()))
+                if path == "/api/lora_weights":
+                    return self._json(200, db.api_save_lora_weight(self._read_json()))
                 if path == "/api/lora_delete":
                     return self._json(200, manage.api_lora_delete(self._read_json()))
                 if path == "/api/lora_restore":

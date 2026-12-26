@@ -12,7 +12,7 @@ Easy Image 是一个运行在本机的 ComfyUI 网页控制台，面向 **Krea 2
 
 ## 功能
 
-- **底模与工作流预设**：自动扫描 `ComfyUI/models` 下的底模与 `workflows/*_api.json`，按 Krea 2 / Krea 2 RedMix 3.0 分组。
+- **底模与工作流预设**：自动扫描 `ComfyUI/models` 下的底模与 `workflows/*_api.json`；同架构系列（如 Krea 2 / Krea 2 RedMix 3.0 / Krea 2 PornMaster 同属「Krea 2 系列」）共享工作流，切换底模时只替换底模，提示词、LoRA 与参数保持不变；不同系列互不通用。
 - **LoRA 管理**：添加/停用/移除、调整权重，支持自定义名称、分类、触发词与说明；支持隐藏或删除。
 - **提示词**：正向/负向提示词、一键补全已启用 LoRA 的触发词、提示词库（增删改查、搜索、填入创作区）。
 - **生成参数**：画幅、步数、CFG、采样器、调度器、降噪、种子（可锁定）、每版张数、文件名前缀。
@@ -121,6 +121,7 @@ LoRA 放到 `ComfyUI/models/loras/` 下对应子目录，均为可选。本仓�
 | `WutheringWaves/feixue_k2_2250.safetensors` | 绯雪角色 LoRA（Krea 2） | 约 218 MiB | [Civitai](https://civitai.com/models/3073265?modelVersionId=3501413) |
 | `Krea2/krea2_auroraNostalgia(极光旧梦)-AURORAL-1.3.safetensors` | **★ 推荐** 极光旧梦 v1.3（完整权重，修复服饰缺陷与阴阳脸；面板已内置说明） | 约 872 MiB | [Civitai](https://civitai.com/api/download/models/3518667?fileId=3436343) / [Hugging Face](https://huggingface.co/wangyunf/AURORAL-Nostalgia) |
 | `Krea2/krea2_auroraNostalgia(极光旧梦)-AURORAL-1.1.safetensors` | 极光旧梦风格（旧版，推荐优先选 1.3） | 约 872 MiB | [Civitai](https://civitai.com/models/3001800?modelVersionId=3428650) / [Hugging Face](https://huggingface.co/wangyunf/AURORAL-Nostalgia) |
+| `Krea2/krea2_auroraMist(极光雾梦)-AURORAL-1.0_r64.safetensors` | 极光雾梦 v1.0 r64（二次元特调、面光优化；无触发词，权重 1.0；不能与极光旧梦同用） | 约 436 MiB | [Civitai](https://civitai.com/models/3093360?modelVersionId=3531732) |
 | `Krea2/Krea_2_in_real_krea2_3320272_epoch_20.safetensors` | Anime in Real 写实化风格 | 约 218 MiB | [Civitai](https://civitai.com/models/1979448?modelVersionId=3341474) |
 | `Krea2/z3zz4-k2-4_c1-st5000.safetensors` | Z3ZZ4 二次元画风（选 `st5000` 文件） | 约 448 MiB | [Civitai](https://civitai.com/models/2771337?modelVersionId=3120222) |
 | `Krea2/detail_slider_krea2_loraholic.safetensors` | 细节滑块 | 约 21 MiB | [Hugging Face](https://huggingface.co/INFOMSG/detail_slider_krea2_loraholic) |
@@ -138,7 +139,11 @@ LoRA 放到 `ComfyUI/models/loras/` 下对应子目录，均为可选。本仓�
 | `Krea2/ba_style_krea2_v1.safetensors` | BA（蔚蓝档案）画风 | 约 219 MiB | [Civitai](https://civitai.com/models/2284180?modelVersionId=3093638) |
 | `Krea2/rda v1.2.safetensors` | 真实细节二次元 | 约 224 MiB | [Civitai](https://civitai.com/models/2969802?modelVersionId=3381693) |
 | `Krea2/fedor_bypass.safetensors` | Krea2 Filter Bypass（过滤绕过） | 约 1 MiB | [Civitai](https://civitai.com/models/2746817?modelVersionId=3089754) |
+| `Krea2/Krea2_Lumen.safetensors` | Lumen 动漫赛璐珞 + 电影光效（无触发词；权重 1.0，叠风格 0.6–0.8，10 步） | 约 218 MiB | [Civitai](https://civitai.com/models/3089099?modelVersionId=3525429) |
 | `WutheringWaves/hiyuki_wuwa_skin1_2d_lr15_step2000.safetensors` | 绯雪 2D 皮肤（Krea 2） | 约 218 MiB | [Civitai](https://civitai.com/models/3072563?modelVersionId=3500365) |
+| `WutheringWaves/shorekeeper_wuwa_lr14_mi308x.safetensors` | 守岸人角色 LoRA 原皮 + 私服（Krea 2；触发词 `shorekeeper_wuwa`） | 约 218 MiB | [Civitai](https://civitai.com/models/3091980?modelVersionId=3529664) |
+| `WutheringWaves/anna_krea2_fp8_tanger.safetensors` | 安娜角色 LoRA 原皮 + 二阶段（Krea 2；触发词 `anna (wuthering waves), def style`） | 约 109 MiB | [Civitai](https://civitai.com/models/3089098?modelVersionId=3525426) |
+| `WutheringWaves/qingxiao_krea2_v1.safetensors` | 清宵角色 LoRA 原皮 + 可换装（Krea 2；触发词 `qingxiaowuwa`；权重 1.0） | 约 218 MiB | [Civitai](https://civitai.com/models/2864632?modelVersionId=3263500) |
 | `MushokuTensei/roxy-k2-01_c1-st5000.safetensors` | 洛琪希角色 LoRA（Krea 2） | 约 224 MiB | [Civitai](https://civitai.com/models/3065506?modelVersionId=3490221) |
 | `MushokuTensei/Sylphiette-k2-01_c1-st5000.safetensors` | 希露菲叶特角色 LoRA（Krea 2） | 约 224 MiB | [Civitai](https://civitai.com/models/3065492?modelVersionId=3490202) |
 
@@ -152,6 +157,7 @@ LoRA 放到 `ComfyUI/models/loras/` 下对应子目录，均为可选。本仓�
 ```text
 feixue_k2_2250.safetensors                                  C7EF3DB7FCB60206C11843A8CCE341C658CA9B72F986A3D602BEE6BA5E7CA86C
 krea2_auroraNostalgia(极光旧梦)-AURORAL-1.1.safetensors      3E25BACBDF7754DCDEF750B16A79C76C1C095E7593C1DECAC9B0C8B8B5353238
+krea2_auroraMist(极光雾梦)-AURORAL-1.0_r64.safetensors      021D50AE04BD5DBF4716E23E0B7300D2C9A8EC36D26D18B22D30F147350A876B
 Krea_2_in_real_krea2_3320272_epoch_20.safetensors            3A7D75595231AE8221505C5FE92C3D51E868C2CECBC006791D27F4FBAD57C0D8
 z3zz4-k2-4_c1-st5000.safetensors                             5BD9A77E2D5852795C61881B94BAA114CDEAAFDEF7AF06BEB96BE34281893827
 detail_slider_krea2_loraholic.safetensors                    0A2F68B45D4EBA11B47E6381BF44446D561E70510CBDD6454365304C0881AA3B
@@ -161,6 +167,10 @@ ba_style_krea2_v1.safetensors                                B296E38864DCA18F3B4
 rda v1.2.safetensors                                         6065A85A941846ABC3469C7377EBCA439B465FCA27F50BE808035FD962635E5B
 fedor_bypass.safetensors                                     0F9E2350CE7D4DA5E0F0DC8AE02BBF99F2DB4C4143BEAE899F9F808FC26D7D2C
 hiyuki_wuwa_skin1_2d_lr15_step2000.safetensors               0B1B693F88EFC82104209D16F3171B9440292B30304648D720A730D77B433DEF
+shorekeeper_wuwa_lr14_mi308x.safetensors                     F4C932D120AC3C01E6E031307E7D9CDD163D962191F80A7D2B599BDF3C03A92A
+Krea2_Lumen.safetensors                                      BE4A945C47CE893CEE60DE3D9F60A23901D848E02EC4BD02923E5B531E40ECD1
+anna_krea2_fp8_tanger.safetensors                            1E4FBB9E2F5F650D0BD0804BEDEF378A9DB95205D288FAA9DD05D93275D2930F
+qingxiao_krea2_v1.safetensors                                 AE21AE07A3B64FB20055848136A334AB9F63DFFBAB3B4E86CB2248D0ADFDCCE2
 roxy-k2-01_c1-st5000.safetensors                             7FC3C408BA41B71CD86BF777A41A184D5058B654723D173C437A880080707CA9
 Sylphiette-k2-01_c1-st5000.safetensors                       046EA287944322D8D4DA2D8897A0EC0D7FE8FCF1B54FAEEE08E055BFCE168839
 ```
@@ -210,14 +220,14 @@ python panel\server.py --open
 ## 使用教程
 
 1. **确认连接**：打开页面后右上角显示「ComfyUI 在线」，左下角队列状态为「空闲」。
-2. **选择底模与预设**：左侧「底模」列出扫描到的分组（Krea 2 / Krea 2 RedMix 3.0），点击切换；下方「工作流预设」选择要用的预设，画布会带出提示词、参数与 LoRA。
-3. **调整 LoRA**：「LoRA 管理」区可勾选启用/停用、拖动或输入权重、移除；点「＋ 添加」从库中添加。点「＋LoRA触发词」可把当前启用 LoRA 的触发词自动补进提示词。
+2. **选择底模与预设**：左侧「底模」列出扫描到的底模（Krea 2 / Krea 2 RedMix 3.0 / Krea 2 PornMaster），点击切换；同一系列内切换不会重置当前预设与参数（仅生成时替换底模模型），下方「工作流预设」列出该系列的全部预设。
+3. **调整 LoRA**：「LoRA 管理」区可勾选启用/停用、拖动或输入权重、移除；点「＋ 添加」从库中添加。点「＋LoRA触发词」可把当前启用 LoRA 的触发词放到提示词最前面（正文里已有的同名触发词会一并移到最前，不重复）。
 4. **提示词**：输入正向提示词；工作流没有独立负向分支时（Krea 2 默认使用 `ConditioningZeroOut`，且 CFG=1 时负向不生效）负向提示词不可用。可点「存入词库」保存，提示词库中可搜索、编辑、删除、点「填入」写回创作区。
 5. **参数**：选择尺寸、步数、CFG、随机种子（可锁定，生成后不自动更换）、每版张数；展开「高级参数」可改采样器、调度器与降噪。Krea 2 默认推荐 8 步、CFG 1.0、`euler` / `simple`。
 6. **开始生成**：点击「开始生成」（或 `Ctrl + Enter`）。作品区显示进度、本步耗时与总用时；超过设置里的单步/单图上限时会出现提示和「中断」按钮。面板会把未保存的创作台编辑存为浏览器草稿，刷新页面时优先恢复草稿；若生成/放大任务仍在运行或分步批量未完成，重开页面会自动恢复进度或续跑下一步（草稿优先于默认底模/默认工作流）。
 7. **放大与下载**：当前作品或作品卡片上可「放大 2K / 4K」、下载或「查看参数」；参数弹窗可点「复制」复制提示词，底部「放到创作台」可把该图的提示词、尺寸、采样、LoRA 等回填到创作区（不修改预设文件）。放大按文件名中的模型倍率自动多轮并锐化；已放大到 2K 只保留「放大 4K」。
 8. **近期作品**：悬停图片可收藏、查看参数、放大、下载、删除；支持搜索、全部/收藏筛选、点击查看大图（灯箱内可用 ←/→ 切换）；「图片对比」可选 2–4 张并排比较，并可打开「参数对比」查看参数与 LoRA 链差异；「批量收藏」「批量下载」（打包为 ZIP）「批量删除」可多选操作（永久删除会同时移除本地文件、收藏与参数记录）。隐藏的作品可在列表底部「查看已隐藏」中恢复。
-9. **工作流弹窗**：左侧可「＋ 新建」预设（基于已有预设或内置基础模板），右侧编辑提示词、尺寸、采样、LoRA 链并「保存到预设」；可「设为默认」（切换底模时自动选中）、隐藏或删除。保存会直接改写 `workflows/*_api.json`。
+9. **工作流弹窗**：左侧按系列列出预设，可「＋ 新建」预设（基于已有预设或内置基础模板）；右侧编辑提示词、尺寸、采样、LoRA 链并「保存到预设」；可「设为默认」（设为该系列默认工作流）、隐藏或删除。保存会直接改写 `workflows/*_api.json`。
 10. **模型库**：查看扫描到的底模、编码器、VAE、放大模型与 LoRA 文件大小；可为某个底模「设为默认」。
 11. **设置**：右上角齿轮 → 捐赠/关于；左侧「设置」中可开关「每图一进程」（每张图提交前重启 ComfyUI，避免连续出图显存换页变慢，每版多张时会逐张串行处理且种子依次 +1）、设置单步执行上限（默认 30 秒）与单图生成上限（默认 600 秒）。
 12. **主题**：右上角月亮/太阳图标切换浅色/深色。

@@ -24,6 +24,7 @@
     <a class="tool comfy-link hidden" id="openComfy" href="http://127.0.0.1:8188" target="_blank" rel="noopener" title="在新标签页打开 ComfyUI 页面">
       <svg viewBox="0 0 24 24"><path d="M14 4h6v6"/><path d="M20 4l-9 9"/><path d="M18 14v4a2 2 0 01-2 2H6a2 2 0 01-2-2V8a2 2 0 012-2h4"/></svg><span>打开 ComfyUI</span>
     </a>
+    <button type="button" class="text-btn hidden" id="btnRestartComfy" title="结束并重新启动 ComfyUI（需等待就绪）">重启</button>
     <button type="button" class="text-btn hidden" id="btnStartComfy">启动</button>
     <button type="button" class="tool icon-only" id="themeBtn" title="切换浅色 / 深色">
       <svg class="icon-moon" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 019.5 4a8 8 0 1010.5 10.5z"/></svg>
@@ -64,10 +65,13 @@
       <!-- 左：创作控制 -->
       <div class="controls">
         <!-- 模式 -->
-        <div class="sec">
-          <div class="mode-tabs" id="modeTabs">
-            <button type="button" class="on" data-mode="t2i">文生图</button>
-            <button type="button" class="hidden" data-mode="i2i">图生图</button>
+        <div class="sec mode-sec">
+          <div class="mode-head">
+            <div class="mode-tabs" id="modeTabs">
+              <button type="button" class="on" data-mode="t2i">文生图</button>
+              <button type="button" class="hidden" data-mode="i2i">图生图</button>
+            </div>
+            <button type="button" class="text-btn" id="studioColsBtn" title="切换参数面板单列 / 双列（双列时右侧作品区变窄）">切换两列</button>
           </div>
           <div id="i2iPanel" class="hidden">
             <label class="dropzone" id="dropzone">
@@ -77,6 +81,17 @@
           </div>
         </div>
 
+        <div class="ctrl-cols">
+        <div class="ctrl-col">
+        <!-- 工作流预设 -->
+        <div class="sec" id="secPreset">
+          <div class="sec-head">
+            <h3>工作流预设 <em>Workflow Preset</em></h3>
+            <button type="button" class="link-btn" id="saveWfPresetBtn" title="把当前参数保存到工作流预设">保存工作流</button>
+          </div>
+          <select class="ctl" id="presetSel"></select>
+        </div>
+
         <!-- 底模 -->
         <div class="sec" id="secModel">
           <div class="sec-head">
@@ -84,11 +99,6 @@
             <span class="meta" id="modelMeta">—</span>
           </div>
           <div class="model-list" id="modelList"></div>
-          <div class="sub-label-row">
-            <span class="sub-label">工作流预设</span>
-            <button type="button" class="text-btn" id="saveWfPresetBtn" title="把当前参数保存到工作流预设">保存工作流</button>
-          </div>
-          <select class="ctl" id="presetSel"></select>
         </div>
 
         <!-- LoRA -->
@@ -96,23 +106,37 @@
           <div class="sec-head">
             <h3>LoRA 管理 <em>LoRA</em></h3>
             <span class="meta" id="loraMeta">—</span>
-            <button type="button" class="link-btn ml-auto" id="loraAddBtn">＋ 添加</button>
+            <span class="sec-tools ml-auto">
+              <label class="single-char-toggle" title="勾选后编辑 LoRA 时最多只能选择一个角色 LoRA">
+                <input type="checkbox" id="singleCharChk" aria-label="单角色">单角色
+              </label>
+              <button type="button" class="link-btn" id="loraAddBtn" title="选择当前工作流使用的 LoRA">编辑</button>
+              <button type="button" class="link-btn" id="loraClearBtn" title="清空当前工作流已勾选的 LoRA">清空</button>
+            </span>
           </div>
           <div class="lora-wrap">
             <div class="lora-list" id="loraList"></div>
-            <div class="popover" id="loraPop"></div>
           </div>
         </div>
+        </div>
 
+        <div class="ctrl-col">
         <!-- 提示词 -->
         <div class="sec">
           <div class="sec-head">
             <h3>提示词 <em>Prompt</em></h3>
             <span class="sec-tools">
               <button type="button" class="text-btn" id="promptSaveLibBtn" title="把当前提示词存入提示词库">存入词库</button>
-              <button type="button" class="text-btn" id="promptTriggerBtn" title="把当前启用 LoRA 的触发词补进提示词">＋LoRA触发词</button>
+              <label class="trigger-toggle" title="开启后在提示词框上方显示当前启用 LoRA 的触发词（只读锁定），生成和保存时自动拼到提示词最前面">
+                <span>LoRA触发词</span>
+                <span class="switch"><input type="checkbox" id="promptTriggerBtn" aria-label="LoRA 触发词自动前置"><i></i></span>
+              </label>
               <span class="meta" id="promptCount">0 / 20000</span>
             </span>
+          </div>
+          <div class="prompt-trigger-box hidden" id="promptTriggerBox" aria-label="LoRA 触发词">
+            <span class="ptb-label">触发词</span>
+            <span class="ptb-text" id="promptTriggerText"></span>
           </div>
           <textarea class="ctl" id="promptBox" maxlength="20000" spellcheck="false" placeholder="输入你的创意想法…&#10;例如：一位白发少女，站在樱花树下，微风吹拂，唯美的氛围"></textarea>
           <div class="prompt-foot">
@@ -134,6 +158,14 @@
             <span class="k">图片尺寸</span>
             <div class="v"><select class="ctl" id="sizeSel"></select></div>
           </div>
+          <div class="prow size-custom-row hidden" id="sizeCustomRow">
+            <span class="k">自定义尺寸</span>
+            <div class="v">
+              <input type="number" class="num size-num" id="sizeWIn" min="64" max="4096" step="8" inputmode="numeric" aria-label="宽度">
+              <span class="size-x">×</span>
+              <input type="number" class="num size-num" id="sizeHIn" min="64" max="4096" step="8" inputmode="numeric" aria-label="高度">
+            </div>
+          </div>
           <div class="prow">
             <span class="k">采样步数</span>
             <div class="v"><input type="range" id="stepsRange" min="1" max="40" step="1"><input type="number" class="num" id="stepsNum" min="1" max="200"></div>
@@ -144,7 +176,7 @@
           </div>
           <div class="prow">
             <span class="k">随机种子</span>
-            <div class="v"><input type="text" class="ctl seed-input" id="seedIn" inputmode="numeric"><button type="button" class="text-btn" id="diceBtn">随机</button><label class="seed-lock" id="seedLockLbl" title="锁定种子：生成完成后不自动更换"><input type="checkbox" id="seedLock" aria-label="锁定随机种子"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="1"/><path class="lk-closed" d="M8 11V8a4 4 0 018 0v3"/><path class="lk-open" d="M8 11V8a4 4 0 017.7-1.5"/></svg></label></div>
+            <div class="v"><input type="text" class="ctl seed-input" id="seedIn" inputmode="numeric"><button type="button" class="text-btn" id="diceBtn">随机</button><label class="seed-lock" id="seedLockLbl" title="锁定种子：多张图依次 +1 且生成完成后不自动更换；未锁定时多张图每张随机种子，生成完成后自动随机"><input type="checkbox" id="seedLock" aria-label="锁定随机种子"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="1"/><path class="lk-closed" d="M8 11V8a4 4 0 018 0v3"/><path class="lk-open" d="M8 11V8a4 4 0 017.7-1.5"/></svg></label></div>
           </div>
           <div class="prow">
             <span class="k">文件名前缀</span>
@@ -179,9 +211,16 @@
             </div>
           </div>
         </div>
+        </div>
+        </div>
 
-        <button type="button" class="gen-btn" id="genBtn"><span id="genLabel">开始生成</span><span class="bar" id="genBar"></span></button>
-        <div class="gen-note" id="genNote">—</div>
+        <div class="gen-dock">
+          <div class="gen-dock-acts">
+            <button type="button" class="gen-btn" id="genBtn"><span id="genLabel">开始生成</span><span class="bar" id="genBar"></span></button>
+            <button type="button" class="gen-stop hidden" id="genStopBtn" title="中断当前生成 / 放大任务">中断</button>
+          </div>
+          <div class="gen-note" id="genNote">—</div>
+        </div>
       </div>
 
       <!-- 右：作品展示 -->
@@ -217,27 +256,29 @@
 
     <!-- 底部作品区 -->
     <section class="works" id="worksSection">
-      <div class="works-head">
-        <div class="works-head-l">
-          <h2>近期作品<em>Recent Works</em></h2>
-          <button type="button" class="works-compare-btn" id="compareStartBtn">图片对比</button>
-          <button type="button" class="works-compare-btn" id="batchFavBtn">批量收藏</button>
-          <button type="button" class="works-compare-btn" id="batchDlBtn">批量下载</button>
-          <button type="button" class="works-compare-btn" id="batchDelBtn">批量删除</button>
+      <div class="works-sticky">
+        <div class="works-head">
+          <div class="works-head-l">
+            <h2>近期作品<em>Recent Works</em></h2>
+            <button type="button" class="works-compare-btn" id="compareStartBtn">图片对比</button>
+            <button type="button" class="works-compare-btn" id="batchFavBtn">批量收藏</button>
+            <button type="button" class="works-compare-btn" id="batchDlBtn">批量下载</button>
+            <button type="button" class="works-compare-btn" id="batchDelBtn">批量删除</button>
+          </div>
+          <div class="works-filter" id="worksFilter">
+            <button type="button" class="on" data-f="all">全部</button>
+            <button type="button" data-f="fav">收藏</button>
+            <button type="button" id="searchClear" class="hidden" title="清除搜索"></button>
+          </div>
         </div>
-        <div class="works-filter" id="worksFilter">
-          <button type="button" class="on" data-f="all">全部</button>
-          <button type="button" data-f="fav">收藏</button>
-          <button type="button" id="searchClear" class="hidden" title="清除搜索"></button>
+        <div class="compare-bar hidden" id="compareBar">
+          <span class="compare-bar-count" id="compareBarText">已选 0 / 4</span>
+          <span class="compare-bar-hint" id="compareBarHint">点击图片选择要对比的作品（2–4 张）</span>
+          <span class="compare-bar-acts">
+            <button type="button" class="text-btn" id="compareCancelBtn">取消</button>
+            <button type="button" class="text-btn" id="compareGoBtn" disabled>开始对比</button>
+          </span>
         </div>
-      </div>
-      <div class="compare-bar hidden" id="compareBar">
-        <span class="compare-bar-count" id="compareBarText">已选 0 / 4</span>
-        <span class="compare-bar-hint" id="compareBarHint">点击图片选择要对比的作品（2–4 张）</span>
-        <span class="compare-bar-acts">
-          <button type="button" class="text-btn" id="compareCancelBtn">取消</button>
-          <button type="button" class="text-btn" id="compareGoBtn" disabled>开始对比</button>
-        </span>
       </div>
       <div class="masonry" id="masonry"></div>
       <div class="works-hidden" id="worksHiddenBox"></div>
@@ -357,15 +398,17 @@
   <div class="modal-sheet">
     <div class="modal-head">
       <div>
-        <span class="k">Library · LoRA 管理</span>
-        <h2>LoRA 管理<em>LoRA Library</em></h2>
+        <span class="k" id="loraModalKicker">Library · LoRA 管理</span>
+        <h2><span id="loraModalTitle">LoRA 管理</span><em id="loraModalSub">LoRA Library</em></h2>
       </div>
       <button type="button" class="modal-close" id="loraModalClose">关闭 ✕</button>
     </div>
     <div class="modal-body" id="loraModalBody"></div>
     <div class="modal-foot">
-      <span>LoRA 文件位于 ComfyUI/models/loras/ · 自定义名称、分类与说明保存在面板数据库，不改原文件名</span>
-      <button type="button" class="text-btn" id="loraModalRefresh">刷新</button>
+      <span id="loraModalFootNote">LoRA 文件位于 ComfyUI/models/loras/ · 自定义名称、分类与说明保存在面板数据库，不改原文件名</span>
+      <span class="lora-modal-foot-acts">
+        <button type="button" class="text-btn" id="loraModalRefresh">刷新</button>
+      </span>
     </div>
   </div>
 </div>
@@ -424,7 +467,7 @@
       <div class="set-row">
         <div class="set-info">
           <b>每图一进程</b>
-          <span>每次提交图片前先重启 ComfyUI（结束旧进程再重新启动），避免同一进程连续出图时显存换页导致单步变慢。每版张数大于 1 时会拆成逐张串行：每张前重启一次，种子依次 +1；重启需要额外等待，放大不受影响。</span>
+          <span>每次提交图片前先重启 ComfyUI（结束旧进程再重新启动），避免同一进程连续出图时显存换页导致单步变慢。每版张数大于 1 时会拆成逐张串行：每张前重启一次；未锁定种子时每张使用独立随机种子，锁定种子时依次 +1。重启需要额外等待，放大不受影响。</span>
         </div>
         <label class="switch" title="每图一进程"><input type="checkbox" id="prefRestartEach"><i></i></label>
       </div>
@@ -455,6 +498,7 @@
     <div class="compare-head-l">
       <span class="k">Compare · 作品对比</span>
       <span class="compare-summary" id="compareSummary">—</span>
+      <span class="compare-hint">Ctrl + 滚轮缩放单张图片 · 双击放大/还原 · 放大后可拖动平移</span>
     </div>
     <div class="compare-head-r">
       <button type="button" class="compare-btn" id="compareParamsBtn">参数对比</button>
@@ -560,7 +604,7 @@
   <button type="button" class="lb-nav lb-prev" id="lbPrev" title="上一张（←）">‹ 上一张</button>
   <button type="button" class="lb-nav lb-next" id="lbNext" title="下一张（→）">下一张 ›</button>
   <div class="lb-inner">
-    <img id="lbImg" alt="">
+    <div class="lb-stage" id="lbStage"><img id="lbImg" alt="" draggable="false"></div>
     <div class="lb-bar">
       <span class="nm" id="lbName">—</span>
       <span class="lm" id="lbMeta"></span>
@@ -571,6 +615,11 @@
         <button type="button" data-act="download">下载原图</button>
         <button type="button" class="del" data-act="delete">删除</button>
       </div>
+      <span class="cmp-zoom-bar" role="group" aria-label="缩放" title="Ctrl + 滚轮缩放 · 双击图片放大/还原 · 放大后可拖动平移">
+        <button type="button" data-z="fit" class="on" title="适应窗口（最小）">适应</button>
+        <button type="button" data-z="100" title="原始像素 100%">100%</button>
+        <button type="button" data-z="200" title="原始像素 200%（最大）">200%</button>
+      </span>
     </div>
   </div>
 </div>
@@ -608,7 +657,7 @@
       </div>
     </div>
     <div class="modal-foot">
-      <span>保存内容：提示词、负向提示词、尺寸、每版张数、步数、CFG、降噪、种子、采样器、调度器、文件名前缀、已启用的 LoRA 链</span>
+      <span>保存内容：当前底模、提示词、负向提示词、尺寸、每版张数、步数、CFG、降噪、种子、采样器、调度器、文件名前缀、已启用的 LoRA 链</span>
     </div>
   </div>
 </div>
@@ -633,6 +682,8 @@
     </div>
   </div>
 </div>
+
+<aside class="studio-picked" id="studioLoraPicked" aria-label="已勾选 LoRA"></aside>
 
 <div class="toast" id="toast" role="status"></div>
 

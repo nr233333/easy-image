@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import io
 import json
+import os
 import sqlite3
 import sys
 import tempfile
@@ -111,6 +112,9 @@ class WorkflowTests(TempEnvTestCase):
         self.assertEqual(len(saved["loras"]), 1)
         self.assertEqual(saved["loras"][0]["lora_name"], "Krea2/foo.safetensors")
         self.assertAlmostEqual(saved["loras"][0]["strength_model"], 0.4)
+        raw_nodes = [n for n in graph.values() if isinstance(n, dict) and n.get("class_type") == "LoraLoaderModelOnly"]
+        self.assertEqual(len(raw_nodes), 1)
+        self.assertEqual(raw_nodes[0]["inputs"]["lora_name"], os.path.join("Krea2", "foo.safetensors"))
 
     def test_apply_edits_rejects_bad_prefix_and_clamps(self):
         graph = json.loads(
@@ -346,7 +350,14 @@ class JobTests(TempEnvTestCase):
 class WorkflowApiTests(TempEnvTestCase):
     def test_templates_in_api_workflows(self):
         data = workflows.api_workflows()
-        self.assertEqual(set(data["templates"].keys()), {"Krea 2", "Krea 2 RedMix 3.0", "Illustrious"})
+        self.assertEqual(set(data["templates"].keys()), {"Krea 2", "Krea 2 RedMix 3.0", "Krea 2 PornMaster", "Illustrious"})
+        self.assertEqual(
+            workflows._detect_group({"1": {"class_type": "UNETLoader", "inputs": {"unet_name": "Pornmaster_krea2_Turbo_int8_convrot_v4.safetensors"}}}),
+            "Krea 2 PornMaster",
+        )
+        pm = data["templates"]["Krea 2 PornMaster"]
+        self.assertEqual(pm["sampler"]["steps"], 8)
+        self.assertIsNone(pm["negative"])
         krea = data["templates"]["Krea 2"]
         self.assertEqual(krea["latent"]["width"], 1024)
         self.assertEqual(krea["sampler"]["steps"], 8)
@@ -354,6 +365,25 @@ class WorkflowApiTests(TempEnvTestCase):
         self.assertIsNone(krea["negative"])
         ill = data["templates"]["Illustrious"]
         self.assertIsNotNone(ill["negative"])
+        krea2_series = workflows.SERIES_KREA2
+        for g in ("Krea 2", "Krea 2 RedMix 3.0", "Krea 2 PornMaster"):
+            self.assertEqual(data["group_series"][g], krea2_series)
+        self.assertNotEqual(data["group_series"]["Illustrious"], krea2_series)
+
+    def test_apply_base_group_same_series(self):
+        graph = json.loads(
+            (ROOT / "workflows" / "27_krea2_基础通用_api.json").read_text(encoding="utf-8")
+        )
+        fields = workflows.parse_workflow(graph)
+        workflows._apply_base_group(graph, "Krea 2 PornMaster")
+        self.assertEqual(workflows._base_model_name(graph), "Pornmaster_krea2_Turbo_int8_convrot_v4.safetensors")
+        self.assertEqual(workflows._detect_series(graph), workflows.SERIES_KREA2)
+        self.assertIsNotNone(workflows.parse_workflow(graph))
+        workflows._apply_base_group(graph, "Krea 2 RedMix 3.0")
+        self.assertEqual(workflows._base_model_name(graph), "Krea2RedMix3.0-fp8-scaled-ComfyUI.safetensors")
+        with self.assertRaises(errors.ApiError):
+            workflows._apply_base_group(graph, "Illustrious")
+        self.assertIsNotNone(fields)
 
     def test_create_preset_makes_missing_workflow_dir(self):
         config.WORKFLOW_DIR = self.tmp / "new_workflows"
@@ -387,6 +417,31 @@ class WorkflowApiTests(TempEnvTestCase):
         with self.assertRaises(errors.ApiError):
             workflows.api_create_preset({"group": "Krea 2", "name": "超长", "edits": {"prompt": "x" * 20001}})
         self.assertEqual(sorted(p.name for p in wf_dir.iterdir()), [res["file"]])
+
+    def test_preset_save_keeps_selected_base_group(self):
+        wf_dir = self.tmp / "wf_group"
+        config.WORKFLOW_DIR = wf_dir
+        base = workflows.api_create_preset({"group": "Krea 2", "name": "base"})
+        created = workflows.api_create_preset({
+            "from": base["file"], "name": "redmix", "model_group": "Krea 2 RedMix 3.0",
+        })
+        self.assertEqual(created["group"], "Krea 2 RedMix 3.0")
+        self.assertEqual(created["series"], workflows.SERIES_KREA2)
+        saved = json.loads((wf_dir / created["file"]).read_text(encoding="utf-8"))
+        self.assertEqual(workflows._base_model_name(saved), "Krea2RedMix3.0-fp8-scaled-ComfyUI.safetensors")
+
+        updated = workflows.api_update_preset({
+            "file": base["file"], "model_group": "Krea 2 PornMaster", "edits": {"prompt": "hello"},
+        })
+        self.assertEqual(updated["group"], "Krea 2 PornMaster")
+        saved = json.loads((wf_dir / base["file"]).read_text(encoding="utf-8"))
+        self.assertEqual(workflows._base_model_name(saved), "Pornmaster_krea2_Turbo_int8_convrot_v4.safetensors")
+        self.assertEqual(workflows.parse_workflow(saved)["prompt"]["text"], "hello")
+
+        with self.assertRaises(errors.ApiError):
+            workflows.api_update_preset({"file": base["file"], "model_group": "Illustrious"})
+        saved = json.loads((wf_dir / base["file"]).read_text(encoding="utf-8"))
+        self.assertEqual(workflows._base_model_name(saved), "Pornmaster_krea2_Turbo_int8_convrot_v4.safetensors")
 
     def test_concurrent_preset_updates_are_serialized(self):
         target = config.WORKFLOW_DIR / "01_lock_api.json"
@@ -430,13 +485,17 @@ class LoraMetaTests(TempEnvTestCase):
                 db.api_save_lora_trigger({"name": "Krea2/a.safetensors", "trigger": "  a   b  "})["trigger"],
                 "a b",
             )
+            self.assertEqual(db.api_save_lora_weight({"name": "Krea2/a.safetensors", "weight": 0.7})["weight"], 0.7)
             state = db.api_state()
             self.assertEqual(state["lora_names"]["Krea2/a.safetensors"], "A")
             self.assertEqual(state["lora_notes"]["Krea2/a.safetensors"], "说明")
             self.assertEqual(state["lora_categories"]["Krea2/a.safetensors"], "风格")
             self.assertEqual(state["lora_triggers"]["Krea2/a.safetensors"], "a b")
+            self.assertEqual(state["lora_weights"]["Krea2/a.safetensors"], 0.7)
             with self.assertRaises(errors.ApiError):
                 db.api_save_lora_category({"name": "Krea2/a.safetensors", "category": "无效"})
+            with self.assertRaises(errors.ApiError):
+                db.api_save_lora_weight({"name": "Krea2/a.safetensors", "weight": 3})
             db.api_save_lora_name({"name": "Krea2/a.safetensors", "display_name": ""})
             self.assertNotIn("Krea2/a.safetensors", db.api_state()["lora_names"])
         with self.assertRaises(errors.ApiError):

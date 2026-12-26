@@ -37,4 +37,4 @@ STATIC_TYPES = {
 
 SAMPLERS = ["euler", "euler_ancestral", "dpmpp_2m", "dpmpp_2m_sde", "dpmpp_sde", "dpmpp_2s_ancestral", "dpmpp_3m_sde", "dpmpp_fast", "uni_pc", "lcm", "heun", "ddim"]
 SCHEDULERS = ["simple", "karras", "exponential", "sgm_uniform", "normal", "beta", "ddim_uniform", "linear_quadratic", "kl_optimal"]
-GROUP_ORDER = {"Krea 2": 0, "Krea 2 RedMix 3.0": 1, "Illustrious": 2, "其他": 3}
+GROUP_ORDER = {"Krea 2": 0, "Krea 2 RedMix 3.0": 1, "Krea 2 PornMaster": 2, "Illustrious": 3, "其他": 4}

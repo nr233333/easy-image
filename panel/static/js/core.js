@@ -6,15 +6,20 @@ export var SIZES = [
   [1344, 768, "1344 × 768 · 16:9"],
   [768, 1344, "768 × 1344 · 9:16"],
   [1216, 832, "1216 × 832 · 3:2"],
-  [832, 1216, "832 × 1216 · 2:3"]
+  [832, 1216, "832 × 1216 · 2:3"],
+  [2048, 1152, "2048 × 1152 · 16:9 横图"],
+  [1152, 2048, "1152 × 2048 · 9:16 纵图"]
 ];
+export var CUSTOM_SIZE = "custom";
 var FAV_KEY = "panel_favorites_v1";
 export var PRESET_KEY = "panel_preset_v1";
 export var DRAFT_KEY = "panel_studio_draft_v1";
 var THEME_KEY = "easyforme_theme";
+var STUDIO_COLS_KEY = "easyimage_studio_panel_cols";
 export var GROUP_SUBS = {
   "Krea 2": "Krea 2 Turbo · 8 步 / CFG 1.0 · 13.1 GB",
   "Krea 2 RedMix 3.0": "Krea 2 RedMix 3.0 · 8 步 / CFG 1.0 · 13.1 GB",
+  "Krea 2 PornMaster": "Krea 2 PornMaster V4 · int8 · 8 步 / CFG 1.0 · 13.2 GB",
   "Illustrious": "Illustrious XL v2.0 · 25 步 / CFG 6.0 · 6.9 GB",
   "其他": "其他已配置的工作流"
 };
@@ -58,6 +63,10 @@ export function loraDisplay(name){
 export function loraCategory(name){
   return state.loraCategories[loraKey(name)] || loraType(name);
 }
+export function loraDefaultWeight(name){
+  var v = state.loraWeights[loraKey(name)];
+  return (typeof v === "number" && isFinite(v)) ? v : null;
+}
 function loadFavorites(){
   try {
     var arr = JSON.parse(localStorage.getItem(FAV_KEY) || "[]");
@@ -98,8 +107,12 @@ export function loadServerState(){
     state.loraNotes = data.lora_notes || {};
     state.loraCategories = data.lora_categories || {};
     state.loraTriggers = data.lora_triggers || {};
+    state.loraWeights = data.lora_weights || {};
     if(state.prefs.theme === "dark" || state.prefs.theme === "light"){
       applyTheme(state.prefs.theme, false);
+    }
+    if(state.prefs.studio_panel_cols === "1" || state.prefs.studio_panel_cols === "2"){
+      applyStudioCols(state.prefs.studio_panel_cols, false);
     }
     return data;
   }).catch(function(err){
@@ -109,7 +122,8 @@ export function loadServerState(){
 
 var toastTimer = null;
 export function closePopovers(){
-  $("loraPop").classList.remove("show");
+  var lp = $("loraPop");
+  if(lp) lp.classList.remove("show");
   $("setPop").classList.remove("show");
 }
 export function toast(msg){
@@ -170,6 +184,7 @@ export var state = {
   presetFile: null,
   modelGroup: null,
   modelGroups: [],         // 模型库里实际存在的底模分组（没有预设也显示）
+  groupSeries: {},         // 底模分组 -> 所属架构系列（Krea 2 系列等）
   templates: {},           // 后端 /api/workflows 下发的内置基础模板 fields（按分组）
   tempPreset: null,        // 没有预设的底模使用内置模板时的临时工作流草稿（不写入 workflows/）
   paramsItem: null,        // 当前参数弹窗的数据，供「放到创作台」使用
@@ -182,6 +197,7 @@ export var state = {
   loraNotes: {},
   loraCategories: {},
   loraTriggers: {},
+  loraWeights: {},
   gallery: [],
   galleryMap: {},
   hiddenImages: [],
@@ -198,6 +214,7 @@ export var state = {
   steps: 8,
   cfg: 1.0,
   denoise: 1.0,
+  singleCharacter: false,
   sizeW: 1024,
   sizeH: 1024,
   busy: false,
@@ -221,6 +238,26 @@ $("themeBtn").addEventListener("click", function(){
   applyTheme(document.documentElement.hasAttribute("data-dark") ? "light" : "dark", true);
 });
 
+/* ---------- 创作台参数面板单列 / 双列切换（双列时左侧变宽、右侧作品区变窄） ---------- */
+function applyStudioCols(cols, persist){
+  var two = String(cols) === "2";
+  var studio = document.querySelector(".studio");
+  var controls = document.querySelector(".controls");
+  if(studio) studio.classList.toggle("cols-2", two);
+  if(controls) controls.classList.toggle("cols-2", two);
+  var btn = $("studioColsBtn");
+  if(btn) btn.textContent = two ? "切换单列" : "切换两列";
+  try { localStorage.setItem(STUDIO_COLS_KEY, two ? "2" : "1"); } catch(e){}
+  if(persist) savePref("studio_panel_cols", two ? "2" : "1");
+}
+var savedStudioCols = "1";
+try { savedStudioCols = localStorage.getItem(STUDIO_COLS_KEY) || "1"; } catch(e){}
+applyStudioCols(savedStudioCols, false);
+$("studioColsBtn").addEventListener("click", function(){
+  var controls = document.querySelector(".controls");
+  applyStudioCols(controls && controls.classList.contains("cols-2") ? "1" : "2", true);
+});
+
 /* ---------- 表单辅助 ---------- */
 export function ensureOption(sel, value, label){
   value = String(value);
@@ -241,6 +278,7 @@ export function refreshStatus(){
       ? "正在启动 ComfyUI…"
       : (state.comfyOnline ? "ComfyUI 在线" : "ComfyUI 离线");
     $("btnStartComfy").classList.toggle("hidden", state.comfyOnline || state.starting);
+    $("btnRestartComfy").classList.toggle("hidden", !state.comfyOnline || state.starting);
     $("openComfy").classList.toggle("hidden", !state.comfyOnline);
     if(state.comfyOnline){
       conn.title = s.device || "";
@@ -256,6 +294,7 @@ export function refreshStatus(){
     $("comfyStatus").classList.add("off");
     $("comfyStatusText").textContent = state.starting ? "正在启动 ComfyUI…" : "ComfyUI 离线";
     $("btnStartComfy").classList.toggle("hidden", state.starting);
+    $("btnRestartComfy").classList.add("hidden");
     $("openComfy").classList.add("hidden");
     $("queueState").textContent = "—";
   });
@@ -277,6 +316,23 @@ $("btnStartComfy").addEventListener("click", function(){
     refreshStatus();
   });
 });
+$("btnRestartComfy").addEventListener("click", function(){
+  if(state.starting) return;
+  if(state.busy){ toast("正在生成中，请先等待完成或中断后再重启"); return; }
+  state.starting = true;
+  var btn = this;
+  btn.disabled = true; btn.textContent = "重启中…";
+  $("comfyStatusText").textContent = "正在重启 ComfyUI…";
+  postJson("/api/comfy/restart", {}).then(function(){
+    toast("ComfyUI 已重启");
+  }).catch(function(err){
+    toast("重启失败：" + (err.message || "未知错误"));
+  }).then(function(){
+    state.starting = false;
+    btn.disabled = false; btn.textContent = "重启";
+    refreshStatus();
+  });
+});
 
 export function formatDateTime(sec){
   if(!sec) return "—";
@@ -287,10 +343,19 @@ export function formatDateTime(sec){
 
 export function modelGroupName(name){
   var n = String(name || "").toLowerCase();
+  if(n.indexOf("pornmaster") !== -1) return "Krea 2 PornMaster";
   if(n.indexOf("redmix") !== -1) return "Krea 2 RedMix 3.0";
   if(n.indexOf("krea2") !== -1) return "Krea 2";
   if(n.indexOf("illustrious") !== -1) return "Illustrious";
   return "";
+}
+
+export function seriesForGroup(group){
+  if(!group) return "";
+  var mapped = state.groupSeries && state.groupSeries[group];
+  if(mapped) return mapped;
+  if(String(group).indexOf("Krea 2") === 0) return "Krea 2 系列";
+  return group;
 }
 
 export function presetByFile(file){

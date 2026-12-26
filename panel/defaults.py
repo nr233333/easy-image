@@ -17,14 +17,20 @@ PRESET_LABELS = {
 
 DEFAULT_LORA_NAMES = {
     "Krea2/K2-CG.safetensors": "数字 CG（K2-CG）",
+    "Krea2/NIJI7 style-厚涂女生.safetensors": "Niji7 厚涂少女",
+    "Krea2/Krea2Rella_c1-st8000.safetensors": "Rella 唯美插画",
+    "Krea2/amber-backlit-lens-flare-comfy.safetensors": "琥珀逆光镜头光晕",
+    "Krea2/krea2-detail-enhancer_minimal.safetensors": "细节增强",
     "Krea2/Krea_2_in_real_krea2_3320272_epoch_20.safetensors": "写实增强",
     "Krea2/Mrpopo's retro anime_s050.safetensors": "复古动漫风格",
     "Krea2/ba_style_krea2_v1.safetensors": "BA 风格",
     "Krea2/detail_slider_krea2_loraholic.safetensors": "细节滑块",
+    "Krea2/Krea2_Lumen.safetensors": "Lumen · 电影光效",
     "Krea2/fedor_bypass.safetensors": "Fedor 过滤绕过",
     "Krea2/krea2-masterpieces-v51.safetensors": "杰作风格",
     "Krea2/krea2_auroraNostalgia(极光旧梦)-AURORAL-1.1.safetensors": "极光旧梦",
     "Krea2/krea2_auroraNostalgia(极光旧梦)-AURORAL-1.3.safetensors": "极光旧梦 1.3",
+    "Krea2/krea2_auroraMist(极光雾梦)-AURORAL-1.0_r64.safetensors": "极光雾梦（r64）",
     "Krea2/m87_lora_v1.safetensors": "M87 风格",
     "Krea2/rda v1.2.safetensors": "RDA 风格",
     "Krea2/z3zz4-k2-4_c1-st5000.safetensors": "Z3ZZ4 风格",
@@ -34,18 +40,27 @@ DEFAULT_LORA_NAMES = {
     "WutheringWaves/Cartethyia&Fleurdelys_krea2_fp8_tanger.safetensors": "卡提希娅 & 芙露德莉斯 · Krea 2",
     "WutheringWaves/feixue_k2_2250.safetensors": "绯雪 · Krea 2",
     "WutheringWaves/hiyuki_wuwa_skin1_2d_lr15_step2000.safetensors": "绯雪 · 2D 皮肤",
+    "WutheringWaves/shorekeeper_wuwa_lr14_mi308x.safetensors": "守岸人 · Krea 2（原皮 + 私服）",
+    "WutheringWaves/anna_krea2_fp8_tanger.safetensors": "安娜 · Krea 2（原皮 + 二阶段）",
+    "WutheringWaves/qingxiao_krea2_v1.safetensors": "清宵 · Krea 2",
 }
 
 DEFAULT_LORA_NOTES = {
+    "Krea2/NIJI7 style-厚涂女生.safetensors": "Niji7 厚涂少女画风（厚涂质感的 Niji 少女插画风；RunningHub Krea 2 版，作者「打上花火」，来源 huggingface.co/RunningHubAI/rh-krea2-niji7-lora）：触发词 digital illustration，作者推荐权重 0.9；多 LoRA 叠加配方中可降到 0.45 左右。",
+    "Krea2/Krea2Rella_c1-st8000.safetensors": "Rella 唯美插画（画师 Rella 风格，通透唯美的日系插画质感，适合人物立绘；RunningHub Krea 2 版，作者「十二雪」，来源 huggingface.co/RunningHubAI/rh-krea2-rella-style-lora）：无触发词（README 未标注），作者未标注权重，单用可从 0.5–0.7 起试、多 LoRA 叠加约 0.35。",
+    "Krea2/amber-backlit-lens-flare-comfy.safetensors": "琥珀逆光镜头光晕（fal Krea 2 Style LoRA 系列，来源 huggingface.co/ilkerzgi/krea-2-amber-backlit-lens-flare-lora）：给画面加暖琥珀色逆光与镜头光晕；触发词 amber backlit lens flare style（建议放提示词末尾），作者推荐权重 1.0–1.25，多 LoRA 叠加可降到 0.3–0.5；本文件是 ComfyUI 兼容版（键名前缀已转换）。",
+    "Krea2/krea2-detail-enhancer_minimal.safetensors": "Krea2-Detail-Enhancer 细节增强（RunningHub Krea 2 版，作者「AIGC・吉希 AI 研究所」，来源 huggingface.co/RunningHubAI/rh-krea2-detail-enhancer-lora）：增强画面细节与完成度；无触发词（README 未标注），作者未标注权重，多 LoRA 叠加常用 0.3–0.4（截图配方 0.38）。注意与本地 detail_slider_krea2_loraholic（细节滑块）不是同一个。",
     "Krea2/K2-CG.safetensors": "数字 CG（Digital CG-K2）：厚涂写实 CG 质感 + 原创角色（白肤银发冷感少女、大翅膀、荆棘/星光光环、鎏金雕饰、透明薄纱长裙、柔焦与强光影）；无触发词，用外观描述词召唤，作者给出采样 Euler / CFG 1.0 / 8 步。推荐权重 0.8–1.0（作者未标注，先从 0.9 试）。",
     "Krea2/Krea_2_in_real_krea2_3320272_epoch_20.safetensors": "写实化风格（Anime in Real）：把二次元角色放到真实摄影质感背景里（浅景深、虚化背景），适合实景街景/咖啡厅类场景；触发词 Kani2reR（Civitai 页面旧文写 Ani2rel，Krea 2 v2.0 以文件元数据 Kani2reR 为准）。推荐权重 0.6–1.0（工作流 29 用 1.0）；与其他风格 LoRA 叠加时可适当降低。",
     "Krea2/Mrpopo's retro anime_s050.safetensors": "Mrpopo 复古动漫画风：强化老派 / 90 年代复古动画质感，触发词 retro。文件 _s050 为 0.5 强度烘焙版（权重与原版字节一致，alpha=0.5×rank 32），权重 1.0 即作者默认强度，想更浓可试 1.2–1.5；作者推荐搭配 kegant LoRA。",
     "Krea2/ba_style_krea2_v1.safetensors": "BA（蔚蓝档案）画风：用 400+ 张 BA 官图训练的明亮通透二次元画风，适合日常、制服类题材；无触发词，可用 tag：blue archive、three quarter view、dark、red theme、warm colored、cold colored。作者建议权重 0.7–0.8（略降更好），叠在配方里 0.3–0.6（工作流 29 用 0.4）。",
     "Krea2/detail_slider_krea2_loraholic.safetensors": "细节滑块（Slider LoRA）：无触发词；增强衣料、发丝与背景的细节质感，不改变画风。权重范围 -2…+2（负值减细节、画面更干净，正值加细节），常用 +0.2~+0.4（工作流 29 用 0.3），过高容易显噪。",
+    "Krea2/Krea2_Lumen.safetensors": "Lumen（Krea 2 版，作者 Bag3l Labo）：动漫赛璐珞角色 + 电影级真实光影；无触发词。阳光穿叶的硬亮斑、逆光发丝轮廓、薄纱/蕾丝透光、水面玻璃闪点、深阴影与柔焦光斑。推荐权重单用 1.0（仅模型），叠其他风格 LoRA 时 0.6–0.8；euler / simple / 10 步 / CFG 1.0，尺寸 1184×1776 或 1776×1184（16GB 显存可降到约 1.2MP 试）。写法：开头人物 tag（如 1girl, solo），后面用普通英文句子写清主体、服装、场景与光从哪来、阴影多深；容易被画成照片的场景加 anime。作者用 RedCraft Krea 2 训练，Turbo 上效果类似。",
     "Krea2/fedor_bypass.safetensors": "Krea2 Filter Bypass [Fedor]：过滤绕过类工具 LoRA（只改拒绝通道，不碰画风/人体先验），不是画风 LoRA、无触发词；作者用法：权重从 3–5 起，若强度 5 仍被拒可换 FilterBypass3。项目预设默认未启用。",
     "Krea2/krea2-masterpieces-v51.safetensors": "杰作风格（Aesthetic Quality Modifiers - Masterpiece v5.1 Krea2）：提升画面完成度与美学质感；触发词 masterpiece、very aesthetic，作者建议质量词放提示词开头：masterpiece, best quality, very aesthetic, …。作者在版本说明中推荐 Turbo 底模权重 1.5；多 LoRA 配方里用 0.4–0.6（工作流 29 用 0.6）。",
     "Krea2/krea2_auroraNostalgia(极光旧梦)-AURORAL-1.1.safetensors": "极光旧梦（AURORAL Nostalgia v1.1）：冷调暮光 + 暖调肤色的厚涂半写实光影增强风格（暖调定向光、金色轮廓光、柔和泛光与胶片颗粒），不改变角色与构图；无需触发词，靠长段落提示词驱动。作者推荐权重 1.0（0.8 更收敛，1.3–1.5 光效更浓、画廊样图用 1.5）；叠在 8-LoRA 配方里 0.4–0.6（工作流 29 用 0.6）。",
     "Krea2/krea2_auroraNostalgia(极光旧梦)-AURORAL-1.3.safetensors": "极光旧梦（AURORAL Nostalgia v1.3，r128 完整权重）：电影感光影 + 半写实风格（暖调定向光、金色轮廓光、柔和泛光、胶片颗粒），不改变人物与构图；v1.3 修复服饰缺陷与阴阳脸、画面更干净。无需触发词（文件元数据另列 AURORAL Retro / aurora dream / 极光旧梦，可不用），靠六段式长段落提示词驱动（主体→镜头→光线→背景→色调→风格），堆风格 tag 会稀释效果。作者推荐权重 1.0（1.0–1.5 微调）；Krea 2 Turbo、euler / simple / 10 步 / CFG 1.0、短边 1024、负向留空；结尾建议加 soft even frontal fill light on the face, both eyes clearly lit and visible, no shadow crossing the face。",
+    "Krea2/krea2_auroraMist(极光雾梦)-AURORAL-1.0_r64.safetensors": "极光雾梦（AURORAL Mist v1.0 r64，作者 qingjiubenqing）：极光系列二次元特调，比极光旧梦更偏日系动漫插画；优化面部补光，全面光概率高、少阴阳脸；无触发词（写 anime style / illustration 等风格词即可）。推荐：Krea 2 Turbo、euler / simple、8–10 步、CFG 1.0、权重 1.0（0.8–1.5 微调，一般不超 1.5）、短边 1024、负向留空。六段式长段落（主体→镜头→光线→背景→色调→风格），纯二次元风格段写 anime illustration、cel shading、clean lineart，别写 photograph 或堆风格 tag；求稳可在结尾加 soft even frontal fill light on the face, both eyes clearly lit and visible, no shadow crossing the face。不能与极光旧梦同时加载；只加载一个档位（本文件 r64=436MB）。",
     "Krea2/m87_lora_v1.safetensors": "M87 风格（MGWR: M87）：Krea 2 Turbo 的 early-preview 通用审美增强 LoRA，增强构图、电影感光影、柔和氛围与画面质感，不锁定具体题材或画风；无实际触发词（Civitai trainedWords 里的 --preview 只是预览占位，不需要写）。推荐权重 0.4–0.5。",
     "Krea2/rda v1.2.safetensors": "真实细节二次元（Realistic details anime v1.2）：较真实的服装细节、皮肤与背景光影，画面偏暗；无触发词。可能让角色 LoRA / 底模自带的人物特征变弱或失效；作者推荐搭配 Detailer - beauty for Krea2，低步数（4/8 步降步 LoRA）可能模糊、加速节点可能肢体错误。提示词避免真实/照片类词，否则易完全真人化。推荐权重 0.3–0.5（工作流 29 用 0.3）。",
     "Krea2/z3zz4-k2-4_c1-st5000.safetensors": "Z3ZZ4 风格（v1.0）：精致细腻的二次元画风，适合人物立绘；无触发词。作者推荐 5000 步版本（即当前文件，2000 步为备选；另有 v2.0/st6000 更新版）。推荐权重 0.3–0.5（工作流 29 用 0.4）。",
@@ -55,6 +70,9 @@ DEFAULT_LORA_NOTES = {
     "WutheringWaves/Cartethyia&Fleurdelys_krea2_fp8_tanger.safetensors": "《鸣潮》卡提希娅（Cartethyia）& 芙露德莉斯（Fleurdelys）双形态角色 LoRA（Krea 2 版，tanger）：少女形态用 Cartethyia (wuthering waves)（金发辫子、尖耳蓝眼、白裙、蓝白荆棘小冠、黑额印）；成年形态用 Fleurdelys (wuthering waves)（蓝色悬浮尖刺头环、黑白长裙、额角、赤脚、珠宝）；双人同框写 2girls 并同时写两人外观。无独立触发词，作者未标注权重，建议 0.8–1.0 起试。",
     "WutheringWaves/feixue_k2_2250.safetensors": "《鸣潮》绯雪（Hiyuki / Feixue）角色 LoRA（Krea 2 版）：提示词以 Feixue (Hiyuki) from Wuthering Waves 开头（无独立触发词）；红白默认形态作者推荐权重 0.85，冰蓝形态 0.55–0.68（靠提示词切换）；服装未焊死可换现代装；与风格 LoRA 叠加总权重 ≤1.9（先锁角色权重）。工作流 01/29 用 1.0；采样 euler / simple / 8 步 / CFG 1。",
     "WutheringWaves/hiyuki_wuwa_skin1_2d_lr15_step2000.safetensors": "《鸣潮》绯雪（Hiyuki）一阶段月沉霜 2D 皮肤 LoRA（Krea 2 版，kifee）：触发词 hiyuki_wuwa；作者推荐 Model 权重 0.75–1.0、CLIP 1.0（私服或叠强画风 0.80–1.0），负向留空（ConditioningZeroOut）。可选外观词：原皮 long loose silver hair，高马尾 silver high ponytail with red ribbons，红瞳补救 vivid luminous rose-crimson eyes with clear ruby-red irises；换私服时直接省略原皮饰品词，不要写 no headband 等否定词。工作流 18 用 0.9。",
+    "WutheringWaves/shorekeeper_wuwa_lr14_mi308x.safetensors": "《鸣潮》守岸人（The Shorekeeper）角色 LoRA（Krea 2 版，kifee，ai-toolkit，rank 14，2000 步）：原皮 + 私服；触发词 shorekeeper_wuwa。作者推荐原皮 Model 0.90–1.0、私服或叠强画风 0.85–0.95（CLIP 1.0）。可选控制词：披发 long flowing ice-blue hair；无头纱披发 long loose ice-blue hair, uncovered head, bare hair；盘发 hair styled in a soft bun secured by a butterfly hairpin；蓝瞳补救 vivid luminous clear sky-blue eyes with crystalline cyan irises；头纱、裙摆等原皮部件可逐项写入或省略。作者提示原设测试较少，权重可多试。",
+    "WutheringWaves/anna_krea2_fp8_tanger.safetensors": "《鸣潮》安娜（Anna）角色 LoRA（Krea 2 版，tanger，fp8，1426 步）：原皮与二阶段两套；核心触发词 anna (wuthering waves) + 形态词。原皮写 def style + spiked star line tattoo on single thigh + clothes: annadef white-and-black corset dress, red-and-black wide-brimmed round-top hat, red rose waist ornaments；二阶段写 super style + clothes: annastage2 red-and-black halter dress, rose crown, black clawed gloves。可再补外观词（1girl、金发、红瞳、耳坠、分离袖等，见 Civitai 页）。作者未标注权重，建议 0.8–1.0（面板默认 0.85）；euler / simple、8–10 步、CFG 1.0。",
+    "WutheringWaves/qingxiao_krea2_v1.safetensors": "《鸣潮》清宵（Qingxiao）角色 LoRA（Krea 2 版，Techannel，ai-toolkit，2000 步）：触发词 qingxiaowuwa 自带脸部、超长蓝发与分叉刘海、呆毛、蓝眼、额印、声痕和流云角（无需写发色瞳色标记，也不要写 horns 词）。服装是描述式、可自由换装：原皮写 white dress, white thighhighs, hair stick, hair ornament, earrings, sword, holding sword, sword fingers；不写服装即换装。提示词用自然语言长句而非 tag 堆叠，负向留空。推荐权重 1.0（可用 0.85–1.0）。默认手印为 sword fingers，可点名或负向排除；默认丰满，medium breasts 可调回；不写姿势容易抬手；非原皮服装请明确写出。",
 }
 
 LEGACY_LORA_NOTES = {
@@ -75,28 +93,46 @@ LEGACY_LORA_NOTES = {
 
 DEFAULT_LORA_TRIGGERS = {
     "Krea2/Krea_2_in_real_krea2_3320272_epoch_20.safetensors": "Kani2reR",
+    "Krea2/NIJI7 style-厚涂女生.safetensors": "digital illustration",
+    "Krea2/amber-backlit-lens-flare-comfy.safetensors": "amber backlit lens flare style",
     "Krea2/Mrpopo's retro anime_s050.safetensors": "retro",
     "Krea2/krea2-masterpieces-v51.safetensors": "masterpiece, very aesthetic",
     "MushokuTensei/Sylphiette-k2-01_c1-st5000.safetensors": "sylphiette",
     "MushokuTensei/roxy-k2-01_c1-st5000.safetensors": "roxy",
-    "WutheringWaves/Aemeath_Trio_Krea2_RAW_r32_2400.safetensors": "Aemeath, LittleAme, AcademyAme",
-    "WutheringWaves/Cartethyia&Fleurdelys_krea2_fp8_tanger.safetensors": "Cartethyia (wuthering waves), Fleurdelys (wuthering waves)",
+    "WutheringWaves/Aemeath_Trio_Krea2_RAW_r32_2400.safetensors": "Aemeath; LittleAme; AcademyAme",
+    "WutheringWaves/Cartethyia&Fleurdelys_krea2_fp8_tanger.safetensors": "Cartethyia (wuthering waves); Fleurdelys (wuthering waves)",
     "WutheringWaves/feixue_k2_2250.safetensors": "Feixue (Hiyuki) from Wuthering Waves",
     "WutheringWaves/hiyuki_wuwa_skin1_2d_lr15_step2000.safetensors": "hiyuki_wuwa",
+    "WutheringWaves/shorekeeper_wuwa_lr14_mi308x.safetensors": "shorekeeper_wuwa",
+    "WutheringWaves/anna_krea2_fp8_tanger.safetensors": "anna (wuthering waves),def style;anna (wuthering waves),super style",
+    "WutheringWaves/qingxiao_krea2_v1.safetensors": "qingxiaowuwa",
 }
 
 LORA_CATEGORIES = ["角色", "风格", "细节", "真实感", "其他"]
 
+# LoRA 默认权重（name -> 数值，-2..2）；在「LoRA 管理」弹窗里调整，首次添加到创作台或工作流时使用
+DEFAULT_LORA_WEIGHTS = {
+    "WutheringWaves/anna_krea2_fp8_tanger.safetensors": 0.85,
+    "WutheringWaves/qingxiao_krea2_v1.safetensors": 1.0,
+    "Krea2/krea2_auroraMist(极光雾梦)-AURORAL-1.0_r64.safetensors": 1.0,
+}
+
 DEFAULT_LORA_CATEGORIES = {
     "Krea2/K2-CG.safetensors": "角色",
+    "Krea2/NIJI7 style-厚涂女生.safetensors": "风格",
+    "Krea2/Krea2Rella_c1-st8000.safetensors": "风格",
+    "Krea2/amber-backlit-lens-flare-comfy.safetensors": "风格",
+    "Krea2/krea2-detail-enhancer_minimal.safetensors": "细节",
     "Krea2/Krea_2_in_real_krea2_3320272_epoch_20.safetensors": "真实感",
     "Krea2/Mrpopo's retro anime_s050.safetensors": "风格",
     "Krea2/ba_style_krea2_v1.safetensors": "风格",
     "Krea2/detail_slider_krea2_loraholic.safetensors": "细节",
+    "Krea2/Krea2_Lumen.safetensors": "风格",
     "Krea2/fedor_bypass.safetensors": "其他",
     "Krea2/krea2-masterpieces-v51.safetensors": "风格",
     "Krea2/krea2_auroraNostalgia(极光旧梦)-AURORAL-1.1.safetensors": "风格",
     "Krea2/krea2_auroraNostalgia(极光旧梦)-AURORAL-1.3.safetensors": "风格",
+    "Krea2/krea2_auroraMist(极光雾梦)-AURORAL-1.0_r64.safetensors": "风格",
     "Krea2/m87_lora_v1.safetensors": "风格",
     "Krea2/rda v1.2.safetensors": "风格",
     "Krea2/z3zz4-k2-4_c1-st5000.safetensors": "风格",
@@ -106,5 +142,8 @@ DEFAULT_LORA_CATEGORIES = {
     "WutheringWaves/Cartethyia&Fleurdelys_krea2_fp8_tanger.safetensors": "角色",
     "WutheringWaves/feixue_k2_2250.safetensors": "角色",
     "WutheringWaves/hiyuki_wuwa_skin1_2d_lr15_step2000.safetensors": "角色",
+    "WutheringWaves/shorekeeper_wuwa_lr14_mi308x.safetensors": "角色",
+    "WutheringWaves/anna_krea2_fp8_tanger.safetensors": "角色",
+    "WutheringWaves/qingxiao_krea2_v1.safetensors": "角色",
 }
 

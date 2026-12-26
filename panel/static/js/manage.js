@@ -1,6 +1,6 @@
 // 管理弹窗：模型库、LoRA 管理、提示词库、保存工作流、工作流编辑
-import { $, closePopovers, esc, fetchJson, formatDateTime, loraCategory, loraDisplay, loraKey, modelGroupName, postJson, presetByFile, savePref, setNavActive, shortLora, state, toast } from "./core.js";
-import { currentPreset, defaultWorkflowFile, defaultWorkflowKey, fillSelectOptions, hasInlineTemplate, modelGroupsList, refreshPresetsList, renderLoras, renderModels, renderPreset, renderPresetSelect, saveDraft } from "./studio.js";
+import { $, closePopovers, esc, fetchJson, formatDateTime, loraCategory, loraDefaultWeight, loraDisplay, loraKey, modelGroupName, postJson, presetByFile, savePref, seriesForGroup, setNavActive, shortLora, state, toast } from "./core.js";
+import { activatePreset, currentPreset, defaultWorkflowFile, defaultWorkflowKey, enforceSingleCharacter, fillSelectOptions, hasInlineTemplate, loraTriggersOf, modelGroupsList, presetSeries, refreshPresetsList, renderLoras, renderModels, renderPreset, renderPresetSelect, saveDraft, stripActiveTriggers, syncTriggerAuto, toggleLoraTrigger } from "./studio.js";
 import { openConfirm } from "./ui.js";
 import { collectEdits } from "./jobs.js";
 
@@ -118,6 +118,97 @@ var loraEditNote = null;
 var loraEditTrigger = null;
 var loraCatFilter = "全部";
 var loraShowHidden = false;
+var loraStudioMode = false;
+var loraStudioSel = [];
+function studioLoraEntry(key){
+  for(var i = 0; i < loraStudioSel.length; i++){
+    if(loraKey(loraStudioSel[i].lora_name) === key) return loraStudioSel[i];
+  }
+  return null;
+}
+function studioLoraRemove(key){
+  loraStudioSel = loraStudioSel.filter(function(l){ return loraKey(l.lora_name) !== key; });
+}
+function applyLoraModalMode(){
+  $("loraModal").classList.toggle("studio-mode", loraStudioMode);
+  $("loraModalKicker").textContent = loraStudioMode ? "Studio · 当前工作流 LoRA" : "Library · LoRA 管理";
+  $("loraModalTitle").textContent = loraStudioMode ? "选择 LoRA" : "LoRA 管理";
+  $("loraModalSub").textContent = loraStudioMode ? "Studio Selection" : "LoRA Library";
+  $("loraModalFootNote").textContent = loraStudioMode
+    ? "勾选 LoRA、触发词与权重，仅作用于当前创作台；不修改 LoRA 名称、触发词与说明"
+    : "LoRA 文件位于 ComfyUI/models/loras/ · 自定义名称、分类与说明保存在面板数据库，不改原文件名";
+  $("loraModalRefresh").classList.toggle("hidden", loraStudioMode);
+  $("studioLoraPicked").classList.toggle("show", loraStudioMode);
+  if(!loraStudioMode) $("studioLoraPicked").innerHTML = "";
+}
+function syncStudioLoraState(){
+  state.loras = loraStudioSel.map(function(l){
+    var item = { lora_name: l.lora_name, strength_model: Number(l.strength_model) || 0, on: l.on !== false };
+    if(l.triggers_off && l.triggers_off.length) item.triggers_off = l.triggers_off.slice();
+    return item;
+  });
+  renderLoras();
+  saveDraft();
+  syncTriggerAuto();
+}
+function renderStudioPicked(){
+  var box = $("studioLoraPicked");
+  if(!box) return;
+  if(!loraStudioMode){ box.innerHTML = ""; return; }
+  var h = '<div class="sp-head"><span class="sp-title">已勾选 LoRA<em>' + loraStudioSel.length + '</em></span>' +
+    '<button type="button" class="text-btn sp-clear" data-sp-clear' + (loraStudioSel.length ? "" : " disabled") + '>清空</button></div>';
+  if(state.singleCharacter) h += '<div class="sp-hint">单角色模式：最多 1 个角色 LoRA</div>';
+  if(!loraStudioSel.length){
+    h += '<div class="sp-empty">还没有勾选 LoRA</div>';
+  } else {
+    h += '<div class="sp-list">';
+    loraStudioSel.forEach(function(l){
+      h += '<div class="sp-row"><span class="sp-nm" title="' + esc(l.lora_name) + '">' + esc(loraDisplay(l.lora_name)) + '</span>' +
+        '<span class="sp-cat">' + esc(loraCategory(l.lora_name)) + '</span>' +
+        '<em>' + Number(l.strength_model).toFixed(2) + '</em></div>';
+    });
+    h += '</div>';
+  }
+  box.innerHTML = h;
+}
+function clearStudioLoraSelection(){
+  if(!loraStudioMode || !loraStudioSel.length) return;
+  loraStudioSel = [];
+  var cards = $("loraModalBody").querySelectorAll(".studio-lora-card");
+  Array.prototype.forEach.call(cards, function(card){
+    setStudioCardIncluded(card.getAttribute("data-key"), false);
+  });
+  syncStudioLoraState();
+  renderStudioPicked();
+  toast("已清空已勾选 LoRA");
+}
+function setStudioCardIncluded(key, included){
+  var cards = $("loraModalBody").querySelectorAll(".studio-lora-card");
+  Array.prototype.forEach.call(cards, function(card){
+    if(card.getAttribute("data-key") !== key) return;
+    card.classList.toggle("excluded", !included);
+    var cb = card.querySelector(".studio-lora-check");
+    if(cb) cb.checked = included;
+    var w = card.querySelector(".studio-lora-weight");
+    if(w) w.disabled = !included;
+    Array.prototype.forEach.call(card.querySelectorAll(".studio-trigger-tag"), function(b){ b.disabled = !included; });
+  });
+}
+var studioPickedMoved = false;
+function positionStudioPicked(){
+  if(!loraStudioMode) return;
+  var panel = $("studioLoraPicked");
+  var sheet = document.querySelector("#loraModal .modal-sheet");
+  if(!panel || !sheet) return;
+  if(studioPickedMoved) return;
+  var sr = sheet.getBoundingClientRect();
+  var pw = panel.offsetWidth || 250;
+  var left = sr.right + 16;
+  if(left + pw > window.innerWidth - 12) left = Math.max(12, window.innerWidth - pw - 12);
+  panel.style.left = Math.round(left) + "px";
+  panel.style.top = Math.round(Math.max(12, sr.top)) + "px";
+  panel.style.right = "auto";
+}
 
 function hiddenLorasHtml(hiddenLoras){
   if(!hiddenLoras || !hiddenLoras.length) return "";
@@ -172,23 +263,56 @@ function renderLoraListModal(){
     var editingName = loraEditName === key;
     var editingNote = loraEditNote === key;
     var editingTrigger = loraEditTrigger === key;
+    if(loraStudioMode){
+      var entry = studioLoraEntry(key);
+      var included = !!entry;
+      var dw = loraDefaultWeight(x.name);
+      var weight = included ? Number(entry.strength_model) || 0 : (dw === null ? 0.5 : dw);
+      var allTrig = loraTriggersOf(x.name);
+      var off = included && Array.isArray(entry.triggers_off) ? entry.triggers_off : [];
+      var sh = '<div class="lib-row lora-file-row studio-lora-card' + (included ? "" : " excluded") + '" data-key="' + esc(key) + '">';
+      sh += '<div class="lora-file-main">' +
+        '<input type="checkbox" class="studio-lora-check"' + (included ? " checked" : "") + ' aria-label="在当前工作流使用该 LoRA" title="在当前工作流使用">' +
+        '<span class="lib-name" title="原文件：' + esc(x.name) + '">' + esc(loraDisplay(x.name)) + '</span>' +
+        '<span class="lib-size">' + esc(formatSizeLong(x.size)) + '</span>' +
+      '</div>';
+      sh += '<div class="lora-card-ctrl"><div class="lora-weight-row"><span class="lora-edit-label">权重</span>' +
+        '<input type="range" class="studio-lora-weight" min="-2" max="2" step="0.01" value="' + weight.toFixed(2) + '" aria-label="当前权重"' + (included ? "" : " disabled") + '>' +
+        '<span class="lora-weight-val">' + weight.toFixed(2) + '</span></div></div>';
+      if(allTrig.length){
+        sh += '<div class="lora-field lora-file-trigger"><span class="lora-edit-label">触发词</span><span class="lora-field-value lora-tags">' +
+          allTrig.map(function(t){
+            var on = off.indexOf(t) === -1;
+            return '<button type="button" class="lora-tag studio-trigger-tag' + (on ? " on" : "") + '" data-trigger="' + esc(t) + '"' + (included ? "" : " disabled") + ' title="点击切换是否使用该触发词">' + esc(t) + '</button>';
+          }).join("") + '</span></div>';
+      }
+      if(note) sh += '<div class="lora-field lora-file-note"><span class="lora-edit-label">说明</span><span class="lora-field-value" title="' + esc(note) + '">' + esc(note) + '</span></div>';
+      sh += '</div>';
+      return sh;
+    }
     var h = '<div class="lib-row lora-file-row' + (rowLast ? " row-last" : "") + '" data-key="' + esc(key) + '">';
-    h += '<div class="lora-file-main">';
-    h += '<select class="lora-cat-sel" aria-label="分类">';
+    h += '<div class="lora-file-main">' +
+      '<span class="lib-name" title="原文件：' + esc(x.name) + '">' + esc(custom || orig) + '</span>' +
+      '<span class="lib-size">' + esc(formatSizeLong(x.size)) + '</span>' +
+      '<div class="lora-file-acts">' +
+        '<button type="button" class="text-btn" data-lora-act="rename">重命名</button>' +
+        '<button type="button" class="text-btn" data-lora-act="edittrigger">触发词</button>' +
+        '<button type="button" class="text-btn" data-lora-act="editnote">说明</button>' +
+        '<button type="button" class="text-btn danger" data-lora-act="delete">删除</button>' +
+      '</div>' +
+    '</div>';
+    var dwv = loraDefaultWeight(key);
+    if(dwv === null) dwv = 0.5;
+    h += '<div class="lora-card-ctrl">';
+    h += '<select class="lora-cat-sel" aria-label="分类" title="分类">';
     LORA_CATS.forEach(function(c){
       h += '<option value="' + esc(c) + '"' + (c === cat ? " selected" : "") + '>' + esc(c) + '</option>';
     });
     h += '</select>';
-    h += '<span class="lib-name" title="' + esc(x.name) + '">' + esc(custom || orig) + '</span>' +
-      '<span class="lib-size">' + esc(formatSizeLong(x.size)) + '</span>' +
-      '<div class="lora-file-acts">' +
-        '<button type="button" class="text-btn" data-lora-act="rename">重命名</button>' +
-        '<button type="button" class="text-btn" data-lora-act="edittrigger">编辑触发词</button>' +
-        '<button type="button" class="text-btn" data-lora-act="editnote">编辑说明</button>' +
-        '<button type="button" class="text-btn danger" data-lora-act="delete">删除</button>' +
-      '</div>';
+    h += '<div class="lora-weight-row"><span class="lora-edit-label">默认权重</span>' +
+      '<input type="range" class="lora-weight-range" min="-2" max="2" step="0.01" value="' + Number(dwv).toFixed(2) + '" aria-label="默认权重">' +
+      '<span class="lora-weight-val">' + Number(dwv).toFixed(2) + '</span></div>';
     h += '</div>';
-    h += '<div class="lora-file-sub">原文件：' + esc(x.name) + '</div>';
     if(editingName){
       h += '<div class="lora-edit-row"><span class="lora-edit-label">名称</span>' +
         '<input type="text" class="lora-edit-input lora-name-input" maxlength="60" placeholder="自定义名称（留空恢复原名）" value="' + esc(custom) + '">' +
@@ -196,17 +320,20 @@ function renderLoraListModal(){
     }
     if(editingTrigger){
       h += '<div class="lora-edit-row"><span class="lora-edit-label">触发词</span>' +
-        '<input type="text" class="lora-edit-input lora-trigger-input" maxlength="120" placeholder="多个用逗号分隔，留空表示无触发词" value="' + esc(trigger) + '">' +
+        '<input type="text" class="lora-edit-input lora-trigger-input" maxlength="120" placeholder="多个触发词用分号 ; 分隔，逗号可写在触发词内；留空表示无触发词" value="' + esc(trigger) + '">' +
         '<span class="lora-edit-acts"><button type="button" class="text-btn" data-lora-act="save-trigger">保存</button><button type="button" class="text-btn" data-lora-act="cancel-trigger">取消</button></span></div>';
-    } else {
-      h += '<div class="lora-field lora-file-trigger' + (trigger ? "" : " empty") + '"><span class="lora-edit-label">触发词</span><span class="lora-field-value">' + (trigger ? esc(trigger) : "无触发词") + '</span></div>';
+    } else if(trigger){
+      var tagList = trigger.split(/[\n;；]+/).map(function(t){ return t.trim(); }).filter(Boolean);
+      h += '<div class="lora-field lora-file-trigger"><span class="lora-edit-label">触发词</span><span class="lora-field-value lora-tags">' +
+        tagList.map(function(t){ return '<span class="lora-tag">' + esc(t) + '</span>'; }).join("") +
+        '</span></div>';
     }
     if(editingNote){
       h += '<div class="lora-edit-row lora-edit-row-note"><span class="lora-edit-label">说明</span>' +
         '<textarea class="lora-edit-input lora-note-input" maxlength="500" placeholder="写一下这个 LoRA 的用途、使用方式与推荐权重…">' + esc(note) + '</textarea>' +
         '<span class="lora-edit-acts"><button type="button" class="text-btn" data-lora-act="save-note">保存</button><button type="button" class="text-btn" data-lora-act="cancel-note">取消</button></span></div>';
-    } else {
-      h += '<div class="lora-field lora-file-note' + (note ? "" : " empty") + '"><span class="lora-edit-label">说明</span><span class="lora-field-value">' + (note ? esc(note) : "暂无说明") + '</span></div>';
+    } else if(note){
+      h += '<div class="lora-field lora-file-note"><span class="lora-edit-label">说明</span><span class="lora-field-value" title="' + esc(note) + '">' + esc(note) + '</span></div>';
     }
     h += '</div>';
     return h;
@@ -224,14 +351,22 @@ function renderLoraListModal(){
       var items = buckets[c];
       if(!items.length) return;
       html += '<div class="lora-cat-sep" role="separator">' + esc(c) + '</div>';
-      items.forEach(function(x, i){ html += rowHtml(x, i === items.length - 1); });
+      html += '<div class="lora-grid">';
+      items.forEach(function(x){ html += rowHtml(x, false); });
+      html += '</div>';
     });
   } else {
+    html += '<div class="lora-grid">';
     list.forEach(function(x){ html += rowHtml(x, false); });
+    html += '</div>';
   }
   html += '</section>';
-  html += hiddenLorasHtml(hiddenLoras);
+  if(!loraStudioMode) html += hiddenLorasHtml(hiddenLoras);
   body.innerHTML = html;
+  if(loraStudioMode){
+    renderStudioPicked();
+    requestAnimationFrame(positionStudioPicked);
+  }
   var focusEl = body.querySelector(".lora-name-input, .lora-note-input, .lora-trigger-input");
   if(focusEl){ focusEl.focus(); if(focusEl.select) focusEl.select(); }
 }
@@ -283,6 +418,15 @@ function saveLoraCategory(key, category){
     toast("保存失败：" + (err.message || "未知错误"));
   });
 }
+function saveLoraWeight(key, weight){
+  postJson("/api/lora_weights", { name: key, weight: weight }).then(function(res){
+    state.loraWeights[key] = res.weight;
+    toast("默认权重已保存：" + Number(res.weight).toFixed(2));
+  }).catch(function(err){
+    toast("保存失败：" + (err.message || "未知错误"));
+    renderLoraListModal();
+  });
+}
 function loraReferencingPresets(key){
   return state.presets.filter(function(p){
     return (p.fields.loras || []).some(function(l){ return loraKey(l.lora_name) === key; });
@@ -327,6 +471,7 @@ function openLoraDeleteConfirm(key){
           delete state.loraNotes[key];
           delete state.loraCategories[key];
           delete state.loraTriggers[key];
+          delete state.loraWeights[key];
           toast("已删除 LoRA 文件：" + key + (removed.length ? "（已从 " + removed.length + " 个预设中移除）" : ""));
           refreshPresetsList().catch(function(){});
         } else {
@@ -339,6 +484,29 @@ function openLoraDeleteConfirm(key){
     }
   });
 }
+function openStudioLoraModal(){
+  closePopovers();
+  loraEditName = null;
+  loraEditNote = null;
+  loraEditTrigger = null;
+  loraCatFilter = "全部";
+  loraShowHidden = false;
+  if(state.singleCharacter) enforceSingleCharacter();
+  loraStudioMode = true;
+  loraStudioSel = state.loras.map(function(l){
+    var item = { lora_name: l.lora_name, strength_model: Number(l.strength_model) || 0, on: l.on !== false };
+    if(l.triggers_off && l.triggers_off.length) item.triggers_off = l.triggers_off.slice();
+    return item;
+  });
+  applyLoraModalMode();
+  renderStudioPicked();
+  $("loraModal").classList.add("show");
+  studioPickedMoved = false;
+  loadModels(false);
+  requestAnimationFrame(positionStudioPicked);
+  setTimeout(positionStudioPicked, 80);
+  setTimeout(positionStudioPicked, 360);
+}
 export function openLoraModal(){
   closePopovers();
   loraEditName = null;
@@ -346,6 +514,9 @@ export function openLoraModal(){
   loraEditTrigger = null;
   loraCatFilter = "全部";
   loraShowHidden = false;
+  loraStudioMode = false;
+  loraStudioSel = [];
+  applyLoraModalMode();
   setNavActive("loras");
   $("loraModal").classList.add("show");
   loadModels(false);
@@ -356,14 +527,70 @@ export function closeLoraModal(){
   loraEditNote = null;
   loraEditTrigger = null;
   loraShowHidden = false;
+  loraStudioMode = false;
+  loraStudioSel = [];
+  applyLoraModalMode();
   setNavActive(state.navBase);
 }
+$("loraAddBtn").addEventListener("click", function(ev){
+  ev.stopPropagation();
+  $("setPop").classList.remove("show");
+  openStudioLoraModal();
+});
+$("studioLoraPicked").addEventListener("click", function(ev){
+  var btn = ev.target.closest("[data-sp-clear]");
+  if(!btn || btn.disabled) return;
+  clearStudioLoraSelection();
+});
+var studioPickedDrag = null;
+$("studioLoraPicked").addEventListener("mousedown", function(ev){
+  if(ev.button !== 0) return;
+  if(ev.target.closest("button")) return;
+  if(!ev.target.closest(".sp-head")) return;
+  var panel = this;
+  var r = panel.getBoundingClientRect();
+  studioPickedDrag = { panel: panel, x: ev.clientX, y: ev.clientY, left: r.left, top: r.top };
+  studioPickedMoved = true;
+  panel.style.left = r.left + "px";
+  panel.style.top = r.top + "px";
+  panel.style.right = "auto";
+  ev.preventDefault();
+});
+window.addEventListener("mousemove", function(ev){
+  if(!studioPickedDrag) return;
+  var panel = studioPickedDrag.panel;
+  var w = panel.offsetWidth;
+  var h = Math.min(panel.offsetHeight, window.innerHeight);
+  var left = Math.max(0, Math.min(window.innerWidth - w, studioPickedDrag.left + ev.clientX - studioPickedDrag.x));
+  var top = Math.max(0, Math.min(window.innerHeight - h, studioPickedDrag.top + ev.clientY - studioPickedDrag.y));
+  panel.style.left = left + "px";
+  panel.style.top = top + "px";
+});
+window.addEventListener("mouseup", function(){
+  studioPickedDrag = null;
+});
+window.addEventListener("resize", function(){
+  if(loraStudioMode && !studioPickedMoved) positionStudioPicked();
+});
 $("loraModalClose").addEventListener("click", closeLoraModal);
 $("loraModal").addEventListener("click", function(ev){
   if(ev.target === this) closeLoraModal();
 });
 $("loraModalRefresh").addEventListener("click", function(){ loadModels(true); });
 $("loraModalBody").addEventListener("click", function(ev){
+  var studioTrigger = ev.target.closest("button.studio-trigger-tag");
+  if(studioTrigger && loraStudioMode){
+    if(studioTrigger.disabled) return;
+    var stRow = studioTrigger.closest(".lora-file-row");
+    var stKey = stRow ? stRow.getAttribute("data-key") : null;
+    var stEntry = stKey ? studioLoraEntry(stKey) : null;
+    if(stEntry){
+      toggleLoraTrigger(stEntry, studioTrigger.getAttribute("data-trigger"));
+      studioTrigger.classList.toggle("on");
+      syncStudioLoraState();
+    }
+    return;
+  }
   var catBtn = ev.target.closest("button[data-lora-cat]");
   if(catBtn){
     loraCatFilter = catBtn.getAttribute("data-lora-cat");
@@ -417,7 +644,96 @@ $("loraModalBody").addEventListener("click", function(ev){
     saveLoraTrigger(key, row.querySelector(".lora-trigger-input").value);
   }
 });
+$("loraModalBody").addEventListener("input", function(ev){
+  var studioWeight = ev.target.closest(".studio-lora-weight");
+  if(studioWeight){
+    var swRow = studioWeight.closest(".lora-file-row");
+    if(swRow){
+      var swVal = swRow.querySelector(".lora-weight-val");
+      if(swVal) swVal.textContent = Number(studioWeight.value).toFixed(2);
+      if(loraStudioMode){
+        var swEntry = studioLoraEntry(swRow.getAttribute("data-key"));
+        if(swEntry){
+          swEntry.strength_model = Math.round((parseFloat(studioWeight.value) || 0) * 100) / 100;
+          syncStudioLoraState();
+          renderStudioPicked();
+        }
+      }
+    }
+    return;
+  }
+  var range = ev.target.closest(".lora-weight-range");
+  if(!range) return;
+  var row = range.closest(".lora-file-row");
+  if(!row) return;
+  var val = row.querySelector(".lora-weight-val");
+  if(val) val.textContent = Number(range.value).toFixed(2);
+});
 $("loraModalBody").addEventListener("change", function(ev){
+  var studioCheck = ev.target.closest(".studio-lora-check");
+  if(studioCheck && loraStudioMode){
+    var scRow = studioCheck.closest(".lora-file-row");
+    var scKey = scRow ? scRow.getAttribute("data-key") : null;
+    if(!scKey) return;
+    var scWeight = scRow.querySelector(".studio-lora-weight");
+    var scTriggers = scRow.querySelectorAll(".studio-trigger-tag");
+    if(studioCheck.checked){
+      var off = [];
+      Array.prototype.forEach.call(scTriggers, function(b){
+        if(!b.classList.contains("on")) off.push(b.getAttribute("data-trigger"));
+      });
+      if(state.singleCharacter && loraCategory(scKey) === "角色"){
+        var switched = false;
+        loraStudioSel.slice().forEach(function(l){
+          var okey = loraKey(l.lora_name);
+          if(okey === scKey || loraCategory(l.lora_name) !== "角色") return;
+          studioLoraRemove(okey);
+          setStudioCardIncluded(okey, false);
+          switched = true;
+        });
+        if(switched) toast("单角色模式：已切换角色 LoRA");
+      }
+      var scEntry = {
+        lora_name: scKey,
+        strength_model: Math.round((parseFloat(scWeight.value) || 0) * 100) / 100,
+        on: true
+      };
+      if(off.length) scEntry.triggers_off = off;
+      studioLoraRemove(scKey);
+      loraStudioSel.push(scEntry);
+      scRow.classList.remove("excluded");
+      scWeight.disabled = false;
+      Array.prototype.forEach.call(scTriggers, function(b){ b.disabled = false; });
+    } else {
+      studioLoraRemove(scKey);
+      scRow.classList.add("excluded");
+      scWeight.disabled = true;
+      Array.prototype.forEach.call(scTriggers, function(b){ b.disabled = true; });
+    }
+    syncStudioLoraState();
+    renderStudioPicked();
+    return;
+  }
+  var studioWeight = ev.target.closest(".studio-lora-weight");
+  if(studioWeight && loraStudioMode){
+    var swRow = studioWeight.closest(".lora-file-row");
+    if(!swRow) return;
+    var v = Math.max(-2, Math.min(2, Math.round((parseFloat(studioWeight.value) || 0) * 100) / 100));
+    studioWeight.value = v.toFixed(2);
+    var swVal = swRow.querySelector(".lora-weight-val");
+    if(swVal) swVal.textContent = v.toFixed(2);
+    var swEntry = studioLoraEntry(swRow.getAttribute("data-key"));
+    if(swEntry) swEntry.strength_model = v;
+    syncStudioLoraState();
+    renderStudioPicked();
+    return;
+  }
+  var range = ev.target.closest(".lora-weight-range");
+  if(range){
+    var wrow = range.closest(".lora-file-row");
+    if(wrow) saveLoraWeight(wrow.getAttribute("data-key"), parseFloat(range.value));
+    return;
+  }
   var sel = ev.target.closest("select.lora-cat-sel");
   if(!sel) return;
   var row = sel.closest(".lora-file-row");
@@ -553,7 +869,7 @@ export function closePromptModal(){
 }
 function fillPromptFromLibrary(item){
   var box = $("promptBox");
-  box.value = item.prompt || "";
+  box.value = stripActiveTriggers(item.prompt || "");
   box.dispatchEvent(new Event("input"));
   var p = currentPreset();
   var hasNeg = !!(p && p.fields.negative);
@@ -632,12 +948,16 @@ $("promptSaveLibBtn").addEventListener("click", function(){
 });
 
 /* ---------- 创作台：保存当前工作流（覆盖当前预设 / 新增预设） ---------- */
+function saveModelGroup(p){
+  return state.modelGroup && seriesForGroup(state.modelGroup) === presetSeries(p) ? state.modelGroup : p.group;
+}
 function openSaveWfModal(){
   var p = currentPreset();
   if(!p){ toast("没有可保存的工作流"); return; }
   closePopovers();
+  var mg = saveModelGroup(p);
   $("saveWfCur").innerHTML = '<b>' + esc(p.label) + '</b><span>' +
-    esc(p.temp ? "临时工作流（还没有预设文件）" : p.file) + '</span>';
+    esc(p.temp ? "临时工作流（还没有预设文件）" : p.file) + '</span><span>底模：' + esc(mg) + '</span>';
   var canOverwrite = !p.temp;
   $("saveWfOverwriteBtn").disabled = !canOverwrite;
   $("saveWfOverwriteDesc").textContent = canOverwrite
@@ -658,11 +978,17 @@ function overwriteCurrentWorkflow(){
   var p = currentPreset();
   if(!p || p.temp){ toast("当前是临时工作流，没有可覆盖的预设文件"); return; }
   var edits = collectEdits(p);
+  var mg = saveModelGroup(p);
   $("saveWfOverwriteBtn").disabled = true;
-  postJson("/api/preset_update", { file: p.file, edits: edits }).then(function(res){
+  postJson("/api/preset_update", { file: p.file, edits: edits, model_group: mg }).then(function(res){
     var cur = presetByFile(res.file || p.file);
-    if(cur && res.fields) cur.fields = res.fields;
+    if(cur){
+      if(res.fields) cur.fields = res.fields;
+      if(res.group) cur.group = res.group;
+      if(res.series) cur.series = res.series;
+    }
     closeSaveWfModal();
+    renderModels();
     renderPreset();
     renderWfPresetList();
     toast("已覆盖保存当前预设：" + (cur ? cur.label : p.file));
@@ -677,19 +1003,17 @@ function saveAsNewWorkflow(){
   var name = $("saveWfNewName").value.trim();
   if(!name){ toast("请输入新预设名称"); $("saveWfNewName").focus(); return; }
   var edits = collectEdits(p);
-  var payload = p.temp ? { group: p.group, name: name, edits: edits } : { from: p.file, name: name, edits: edits };
+  var mg = saveModelGroup(p);
+  var payload = p.temp ? { group: mg, name: name, edits: edits } : { from: p.file, name: name, edits: edits, model_group: mg };
   $("saveWfNewBtn").disabled = true;
   postJson("/api/preset_create", payload).then(function(created){
     return refreshPresetsList().then(function(){
       var target = presetByFile(created.file);
       if(target){
         if(created.fields) target.fields = created.fields;
-        state.modelGroup = target.group;
-        state.presetFile = target.file;
-        renderModels();
-        renderPresetSelect();
-        $("presetSel").value = target.file;
-        renderPreset();
+        if(created.group) target.group = created.group;
+        if(created.series) target.series = created.series;
+        activatePreset(target);
       }
       closeSaveWfModal();
       renderWfPresetList();
@@ -760,20 +1084,21 @@ function renderWfPresetList(){
     box.innerHTML = '<div class="works-empty" style="padding:24px 0">还没有工作流预设<br>点击上方「＋ 新建」创建</div>';
     return;
   }
-  var lastGroup = null;
+  var lastSeries = null;
   state.presets.forEach(function(p){
-    if(p.group !== lastGroup){
-      lastGroup = p.group;
+    var s = presetSeries(p);
+    if(s !== lastSeries){
+      lastSeries = s;
       var g = document.createElement("div");
       g.className = "lora-group-label";
-      g.textContent = p.group;
+      g.textContent = s;
       box.appendChild(g);
     }
     var b = document.createElement("button");
     b.type = "button";
     b.className = "lora-preset-btn" + (p.file === wfMgr.file ? " on" : "");
     b.title = p.file;
-    var isDef = defaultWorkflowFile(p.group) === p.file;
+    var isDef = defaultWorkflowFile(s) === p.file;
     b.innerHTML = '<span class="nm">' + esc(p.label) + '</span>' +
       (isDef ? '<span class="wf-def-tag">默认</span>' : '') +
       '<span class="n">' + (p.fields.loras ? p.fields.loras.length : 0) + '</span>';
@@ -819,11 +1144,12 @@ function updateWfDefaultBtn(){
     btn.title = "";
     return;
   }
-  var isDef = defaultWorkflowFile(p.group) === p.file;
+  var series = presetSeries(p);
+  var isDef = defaultWorkflowFile(series) === p.file;
   btn.disabled = false;
   btn.textContent = isDef ? "取消默认" : "设为默认";
   btn.classList.toggle("on", isDef);
-  btn.title = isDef ? ("当前是「" + p.group + "」的默认工作流") : ("设为「" + p.group + "」的默认工作流，切换底模时自动选中");
+  btn.title = isDef ? ("当前是「" + series + "」的默认工作流") : ("设为「" + series + "」的默认工作流，切换底模时自动选中");
 }
 function wfLoraAvailable(){
   var inChain = (wfMgr.loras || []).map(function(l){ return l.lora_name; });
@@ -842,7 +1168,7 @@ function renderWfLoras(){
       row.title = l.lora_name;
       row.innerHTML =
         '<span class="wf-lora-name">' + esc(loraDisplay(l.lora_name)) + '</span>' +
-        '<label class="wf-lora-w">权重<input type="number" class="lr-num wf-lora-num" min="-10" max="10" step="0.05" value="' + Number(l.strength_model).toFixed(2) + '" aria-label="LoRA 权重"></label>' +
+        '<label class="wf-lora-w">权重<input type="number" class="lr-num wf-lora-num" min="-10" max="10" step="0.01" value="' + Number(l.strength_model).toFixed(2) + '" aria-label="LoRA 权重"></label>' +
         '<button type="button" class="lr-rm" title="移除" aria-label="移除 LoRA">×</button>';
       var num = row.querySelector(".wf-lora-num");
       num.addEventListener("change", function(){
@@ -885,20 +1211,22 @@ $("wfLoraAddBtn").addEventListener("click", function(){
   var n = $("wfLoraAddSel").value;
   if(!n) return;
   if((wfMgr.loras || []).some(function(l){ return l.lora_name === n; })) return;
-  wfMgr.loras.push({ lora_name: n, strength_model: 1.0 });
+  var dw = loraDefaultWeight(n);
+  wfMgr.loras.push({ lora_name: n, strength_model: dw === null ? 1.0 : dw });
   renderWfLoras();
   markWfDirty();
 });
 $("wfDefaultBtn").addEventListener("click", function(){
   var p = wfMgr.file ? presetByFile(wfMgr.file) : null;
   if(!p) return;
-  var key = defaultWorkflowKey(p.group);
-  if(defaultWorkflowFile(p.group) === p.file){
+  var series = presetSeries(p);
+  var key = defaultWorkflowKey(series);
+  if(defaultWorkflowFile(series) === p.file){
     savePref(key, "");
     toast("已取消默认工作流：" + p.label);
   } else {
     savePref(key, p.file);
-    toast("已设为「" + p.group + "」的默认工作流：" + p.label);
+    toast("已设为「" + series + "」的默认工作流：" + p.label);
   }
   renderWfPresetList();
   updateWfDefaultBtn();
@@ -923,7 +1251,8 @@ function renderWfEditor(){
   wfMgr.hasNeg = d.hasNeg;
   $("wfPresetName").textContent = p.label;
   $("wfPresetFile").textContent = p.file;
-  $("wfPresetGroup").textContent = p.group;
+  $("wfPresetGroup").textContent = p.group || presetSeries(p);
+  $("wfPresetGroup").title = "所属系列：" + presetSeries(p);
 
   $("wfPrompt").value = d.prompt;
   $("wfNeg").value = d.negative;
@@ -1114,7 +1443,8 @@ $("wfSaveBtn").addEventListener("click", function(){
   });
 });
 function pickWfTemplate(group){
-  var list = state.presets.filter(function(p){ return p.group === group; });
+  var series = seriesForGroup(group);
+  var list = state.presets.filter(function(p){ return presetSeries(p) === series; });
   if(!list.length) return null;
   var base = list.filter(function(p){ return /基础测试|base/i.test(p.label + " " + p.file); });
   var pool = (base.length ? base : list).slice().sort(function(a, b){
@@ -1135,8 +1465,9 @@ function fillWfNewModels(groups){
     var ia = tplOrder.indexOf(a), ib = tplOrder.indexOf(b);
     return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib);
   }).forEach(function(g){
-    var cnt = state.presets.filter(function(p){ return p.group === g; }).length;
-    var suffix = cnt ? (cnt + " 个预设") : (hasInlineTemplate(g) ? "内置模板" : "暂无模板");
+    var s = seriesForGroup(g);
+    var cnt = state.presets.filter(function(p){ return presetSeries(p) === s; }).length;
+    var suffix = cnt ? (cnt + " 个系列预设") : (hasInlineTemplate(g) ? "内置模板" : "暂无模板");
     var o = document.createElement("option");
     o.value = g;
     o.textContent = g + " · " + suffix;
@@ -1190,7 +1521,7 @@ function createWfFromCurrent(){
   if(!tpl && !hasInlineTemplate(group)){ toast("该底模暂时没有可用模板"); return; }
   if(wfMgr.dirty && !window.confirm("当前工作流的修改尚未保存，确定新建吗？")) return;
   wfMgr.creating = true;
-  var payload = tpl ? { from: tpl.file, name: name } : { group: group, name: name };
+  var payload = tpl ? { from: tpl.file, name: name, group: group } : { group: group, name: name };
   postJson("/api/preset_create", payload).then(function(res){
     $("wfNewRow").classList.add("hidden");
     return refreshPresetsList().then(function(){

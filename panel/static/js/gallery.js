@@ -1,6 +1,6 @@
 // 作品画廊：近期作品、灯箱、批量操作、生成参数弹窗、作品/参数对比
-import { $, copyText, ensureOption, esc, fetchJson, formatDate, formatDateTime, formatSize, imageUrl, loraDisplay, loraKey, modelGroupName, pad2, postJson, presetByFile, saveFavorites, setNavActive, shortLora, state, stem, toast, writeLocalFavorites } from "./core.js";
-import { activatePreset, currentPreset, enterTempPreset, modelGroupsList, pickGroupPresetFile, presetGroups, renderLoras, saveDraft, setBatch, setCfg, setDenoise, setSize, setSteps, tempPresetForGroup } from "./studio.js";
+import { $, copyText, ensureOption, esc, fetchJson, formatDate, formatDateTime, formatSize, imageUrl, loraDisplay, loraKey, modelGroupName, pad2, postJson, presetByFile, saveFavorites, seriesForGroup, setNavActive, shortLora, state, stem, toast, writeLocalFavorites } from "./core.js";
+import { activatePreset, currentPreset, enterTempPreset, modelGroupsList, pickSeriesPresetFile, presetSeries, renderLoras, renderModels, resetTriggerAuto, saveDraft, setBatch, setCfg, setDenoise, setSize, setSteps, tempPresetForGroup } from "./studio.js";
 import { openConfirm } from "./ui.js";
 import { requestUpscale } from "./jobs.js";
 
@@ -453,6 +453,7 @@ function syncLbNav(){
 }
 function renderLightbox(name){
   var entry = state.galleryMap[name] || {};
+  resetLbZoom();
   $("lbImg").src = imageUrl(name);
   $("lbImg").alt = name;
   $("lbName").textContent = name;
@@ -483,8 +484,138 @@ export function stepLightbox(delta){
 }
 export function closeLightbox(){
   $("lightbox").classList.remove("show");
+  $("lightbox").classList.remove("zoomed");
   state.lbFile = null;
 }
+/* 单张预览缩放：适应（最小）～ 200%（最大），支持 Ctrl + 滚轮与拖动平移 */
+function syncLbZoomBar(fit, pct){
+  var bar = document.querySelector("#lightbox .lb-bar .cmp-zoom-bar");
+  if(!bar) return;
+  Array.prototype.forEach.call(bar.querySelectorAll("button"), function(b){
+    var z = b.getAttribute("data-z");
+    var on = z === "fit" ? fit : (!fit && Math.abs(pct - Number(z)) < 0.5);
+    b.classList.toggle("on", on);
+  });
+}
+function resetLbZoom(){
+  var stage = $("lbStage"), img = $("lbImg");
+  if(!stage || !img) return;
+  stage._zoomPct = 0;
+  stage.classList.remove("zoom", "dragging");
+  $("lightbox").classList.remove("zoomed");
+  img.style.width = "";
+  img.style.height = "";
+  stage.scrollLeft = 0;
+  stage.scrollTop = 0;
+  syncLbZoomBar(true, 0);
+}
+function lbNaturalSize(){
+  var img = $("lbImg");
+  if(img && img.naturalWidth && img.naturalHeight) return { w: img.naturalWidth, h: img.naturalHeight };
+  var entry = state.galleryMap[state.lbFile] || {};
+  return { w: Number(entry.width) || 0, h: Number(entry.height) || 0 };
+}
+function lbFitPct(){
+  var stage = $("lbStage");
+  var n = lbNaturalSize();
+  if(!stage || !n.w || !n.h || !stage.clientWidth || !stage.clientHeight) return 100;
+  return Math.min(1, stage.clientWidth / n.w, stage.clientHeight / n.h) * 100;
+}
+function setLbZoom(pct){
+  var stage = $("lbStage"), img = $("lbImg");
+  if(!stage || !img) return;
+  var fitPct = lbFitPct();
+  var fit = !pct || pct <= fitPct + 0.01;
+  if(!fit){
+    pct = Math.min(200, pct);
+    var n = lbNaturalSize();
+    if(!n.w || !n.h){
+      if(!img.complete){
+        var name = state.lbFile;
+        img.addEventListener("load", function(){
+          if(state.lbFile === name && $("lightbox").classList.contains("show")) setLbZoom(pct);
+        }, { once: true });
+      }
+      return;
+    }
+  }
+  var sr = stage.getBoundingClientRect(), ir = img.getBoundingClientRect();
+  var fx = ir.width ? (sr.left + sr.width / 2 - ir.left) / ir.width : 0.5;
+  var fy = ir.height ? (sr.top + sr.height / 2 - ir.top) / ir.height : 0.5;
+  fx = Math.max(0, Math.min(1, fx));
+  fy = Math.max(0, Math.min(1, fy));
+  stage._zoomPct = fit ? 0 : pct;
+  stage.classList.toggle("zoom", !fit);
+  $("lightbox").classList.toggle("zoomed", !fit);
+  if(fit){
+    img.style.width = "";
+    img.style.height = "";
+    stage.scrollLeft = 0;
+    stage.scrollTop = 0;
+  } else {
+    var sz = lbNaturalSize();
+    img.style.width = Math.round(sz.w * pct / 100) + "px";
+    img.style.height = Math.round(sz.h * pct / 100) + "px";
+    stage.scrollLeft = Math.max(0, fx * img.offsetWidth - stage.clientWidth / 2);
+    stage.scrollTop = Math.max(0, fy * img.offsetHeight - stage.clientHeight / 2);
+  }
+  syncLbZoomBar(fit, pct);
+}
+document.querySelector("#lightbox .lb-bar .cmp-zoom-bar").addEventListener("click", function(ev){
+  var btn = ev.target.closest("button");
+  if(!btn) return;
+  var z = btn.getAttribute("data-z");
+  setLbZoom(z === "fit" ? 0 : Number(z));
+});
+$("lbStage").addEventListener("dblclick", function(ev){
+  ev.preventDefault();
+  var stage = $("lbStage");
+  if(stage.classList.contains("zoom")){
+    setLbZoom(0);
+    return;
+  }
+  setLbZoom(lbFitPct() >= 99.5 ? 200 : 100);
+});
+$("lbStage").addEventListener("wheel", function(ev){
+  if(!ev.ctrlKey) return;
+  ev.preventDefault();
+  var stage = $("lbStage");
+  var fitPct = lbFitPct();
+  var cur = stage._zoomPct || fitPct;
+  var next = cur * (ev.deltaY < 0 ? 1.1 : 1 / 1.1);
+  if(next <= fitPct + 0.5){
+    if(stage._zoomPct === 0) return;
+    next = 0;
+  } else if(next > 200){
+    if(cur >= 200) return;
+    next = 200;
+  }
+  setLbZoom(next);
+}, { passive: false });
+var lbDrag = null;
+$("lbStage").addEventListener("mousedown", function(ev){
+  if(ev.button !== 0) return;
+  var stage = $("lbStage");
+  if(!stage.classList.contains("zoom")) return;
+  ev.preventDefault();
+  lbDrag = { stage: stage, x: ev.clientX, y: ev.clientY, left: stage.scrollLeft, top: stage.scrollTop };
+  stage.classList.add("dragging");
+});
+window.addEventListener("mousemove", function(ev){
+  if(!lbDrag) return;
+  lbDrag.stage.scrollLeft = lbDrag.left - (ev.clientX - lbDrag.x);
+  lbDrag.stage.scrollTop = lbDrag.top - (ev.clientY - lbDrag.y);
+});
+window.addEventListener("mouseup", function(){
+  if(!lbDrag) return;
+  lbDrag.stage.classList.remove("dragging");
+  lbDrag = null;
+});
+window.addEventListener("resize", function(){
+  if(!$("lightbox").classList.contains("show")) return;
+  var stage = $("lbStage");
+  if(stage._zoomPct) setLbZoom(stage._zoomPct);
+});
 $("lbPrev").addEventListener("click", function(ev){
   ev.stopPropagation();
   stepLightbox(-1);
@@ -565,23 +696,33 @@ function applyParamsToStudio(snap){
   if(state.busy){ toast("当前有任务进行中，请稍候再放到创作台"); return; }
   closeParamsModal();
   if($("lightbox").classList.contains("show")) closeLightbox();
+  resetTriggerAuto();
 
   var targetPreset = snap.workflow ? presetByFile(snap.workflow) : null;
   var groupFromModel = modelGroupName(snap.model || "");
-  var group = null;
-  if(targetPreset) group = targetPreset.group;
-  else if(groupFromModel && modelGroupsList().indexOf(groupFromModel) !== -1) group = groupFromModel;
-  else if(state.modelGroup && modelGroupsList().indexOf(state.modelGroup) !== -1) group = state.modelGroup;
+  var modelGroupOk = !!groupFromModel && modelGroupsList().indexOf(groupFromModel) !== -1;
 
   var notes = [];
   if(targetPreset){
     activatePreset(targetPreset);
-  } else if(group && presetGroups().indexOf(group) !== -1){
-    var file = pickGroupPresetFile(group);
-    if(file) activatePreset(presetByFile(file));
-  } else if(group && tempPresetForGroup(group)){
-    enterTempPreset(group);
-    notes.push("该底模没有预设，已使用临时工作流");
+    if(modelGroupOk && seriesForGroup(groupFromModel) === presetSeries(targetPreset)){
+      state.modelGroup = groupFromModel;
+      renderModels();
+    }
+  } else if(modelGroupOk){
+    var file = pickSeriesPresetFile(seriesForGroup(groupFromModel));
+    if(file){
+      state.modelGroup = groupFromModel;
+      activatePreset(presetByFile(file));
+    } else if(tempPresetForGroup(groupFromModel)){
+      enterTempPreset(groupFromModel);
+      notes.push("该底模没有预设，已使用临时工作流");
+    } else if(!currentPreset()){
+      toast("找不到对应的底模或工作流预设，无法回填");
+      return;
+    } else {
+      notes.push("未识别到图片底模，沿用当前工作流");
+    }
   } else if(!currentPreset()){
     toast("找不到对应的底模或工作流预设，无法回填");
     return;
@@ -611,9 +752,7 @@ function applyParamsToStudio(snap){
   }
   var w = parseInt(snap.width, 10), h = parseInt(snap.height, 10);
   if(w > 0 && h > 0){
-    var sizeVal = w + "x" + h;
-    ensureOption($("sizeSel"), sizeVal, w + " × " + h);
-    setSize(sizeVal);
+    setSize(w + "x" + h);
   }
   if(snap.steps !== undefined && snap.steps !== null) setSteps(snap.steps);
   if(snap.cfg !== undefined && snap.cfg !== null) setCfg(snap.cfg);
@@ -783,10 +922,17 @@ function openCompareView(names){
     if(!(h > w)) allPortrait = false;
     var fig = document.createElement("figure");
     fig.className = "compare-cell";
-    fig.innerHTML = '<div class="compare-img-wrap"><img src="' + imageUrl(name) + '" alt="' + esc(name) + '"></div>' +
+    fig.dataset.w = w || "";
+    fig.dataset.h = h || "";
+    fig.innerHTML = '<div class="compare-img-wrap"><img src="' + imageUrl(name) + '" alt="' + esc(name) + '" draggable="false"></div>' +
       '<figcaption class="compare-cap"><span class="no">' + pad2(i + 1) + '</span>' +
       '<span class="nm" title="' + esc(name) + '">' + esc(stem(name)) + '</span>' +
-      '<span class="dm">' + (w && h ? (w + " × " + h) : "") + '</span></figcaption>';
+      '<span class="dm">' + (w && h ? (w + " × " + h) : "") + '</span>' +
+      '<span class="cmp-zoom-bar" role="group" aria-label="缩放">' +
+        '<button type="button" data-z="fit" class="on" title="适应窗口（最小）">适应</button>' +
+        '<button type="button" data-z="100" title="原始像素 100%">100%</button>' +
+        '<button type="button" data-z="200" title="原始像素 200%（最大）">200%</button>' +
+      '</span></figcaption>';
     grid.appendChild(fig);
   });
   grid.classList.add(allPortrait ? "portrait" : "wide", "n" + names.length);
@@ -917,6 +1063,130 @@ function renderCompareParamsModal(items){
   }, true);
   body.innerHTML = h;
 }
+/* 单张图片缩放：适应（最小）～ 200%（最大），每格独立，支持 Ctrl + 滚轮 */
+function compareNaturalSize(cell){
+  var img = cell.querySelector(".compare-img-wrap img");
+  if(img && img.naturalWidth && img.naturalHeight) return { w: img.naturalWidth, h: img.naturalHeight };
+  return { w: Number(cell.dataset.w) || 0, h: Number(cell.dataset.h) || 0 };
+}
+function compareFitPct(cell){
+  var wrap = cell.querySelector(".compare-img-wrap");
+  var n = compareNaturalSize(cell);
+  if(!wrap || !n.w || !n.h || !wrap.clientWidth || !wrap.clientHeight) return 100;
+  return Math.min(1, wrap.clientWidth / n.w, wrap.clientHeight / n.h) * 100;
+}
+function currentComparePct(cell){
+  return cell._zoomPct || compareFitPct(cell);
+}
+function setCompareZoom(cell, pct){
+  var wrap = cell.querySelector(".compare-img-wrap");
+  var img = wrap && wrap.querySelector("img");
+  if(!wrap || !img) return;
+  var fitPct = compareFitPct(cell);
+  var fit = !pct || pct <= fitPct + 0.01;
+  if(!fit){
+    pct = Math.min(200, pct);
+    var n = compareNaturalSize(cell);
+    if(!n.w || !n.h){
+      if(!img.complete){
+        img.addEventListener("load", function(){ setCompareZoom(cell, pct); }, { once: true });
+      }
+      return;
+    }
+  }
+  var oldW = img.offsetWidth, oldH = img.offsetHeight;
+  var fx = oldW ? (wrap.scrollLeft + wrap.clientWidth / 2) / oldW : 0.5;
+  var fy = oldH ? (wrap.scrollTop + wrap.clientHeight / 2) / oldH : 0.5;
+  cell._zoomPct = fit ? 0 : pct;
+  wrap.classList.toggle("zoom", !fit);
+  if(fit){
+    img.style.width = "";
+    img.style.height = "";
+    wrap.scrollLeft = 0;
+    wrap.scrollTop = 0;
+  } else {
+    var sz = compareNaturalSize(cell);
+    img.style.width = Math.round(sz.w * pct / 100) + "px";
+    img.style.height = Math.round(sz.h * pct / 100) + "px";
+    wrap.scrollLeft = Math.max(0, fx * img.offsetWidth - wrap.clientWidth / 2);
+    wrap.scrollTop = Math.max(0, fy * img.offsetHeight - wrap.clientHeight / 2);
+  }
+  var bar = cell.querySelector(".cmp-zoom-bar");
+  if(bar){
+    Array.prototype.forEach.call(bar.querySelectorAll("button"), function(b){
+      var z = b.getAttribute("data-z");
+      var on = z === "fit" ? fit : (!fit && Math.abs(pct - Number(z)) < 0.5);
+      b.classList.toggle("on", on);
+    });
+  }
+}
+$("compareGrid").addEventListener("dblclick", function(ev){
+  var wrap = ev.target.closest(".compare-img-wrap");
+  if(!wrap) return;
+  var cell = wrap.closest(".compare-cell");
+  if(!cell) return;
+  ev.preventDefault();
+  if(cell._zoomPct){
+    setCompareZoom(cell, 0);
+    return;
+  }
+  setCompareZoom(cell, compareFitPct(cell) >= 99.5 ? 200 : 100);
+});
+$("compareGrid").addEventListener("click", function(ev){
+  var btn = ev.target.closest(".cmp-zoom-bar button");
+  if(!btn) return;
+  var cell = btn.closest(".compare-cell");
+  if(!cell) return;
+  var z = btn.getAttribute("data-z");
+  setCompareZoom(cell, z === "fit" ? 0 : Number(z));
+});
+$("compareGrid").addEventListener("wheel", function(ev){
+  if(!ev.ctrlKey) return;
+  var wrap = ev.target.closest(".compare-img-wrap");
+  if(!wrap) return;
+  var cell = wrap.closest(".compare-cell");
+  if(!cell) return;
+  ev.preventDefault();
+  var fitPct = compareFitPct(cell);
+  var cur = currentComparePct(cell);
+  var next = cur * (ev.deltaY < 0 ? 1.1 : 1 / 1.1);
+  if(next <= fitPct + 0.5){
+    if(cell._zoomPct === 0) return;
+    next = 0;
+  } else if(next > 200){
+    if(cur >= 200) return;
+    next = 200;
+  }
+  setCompareZoom(cell, next);
+}, { passive: false });
+window.addEventListener("resize", function(){
+  if(!$("compareView").classList.contains("show")) return;
+  Array.prototype.forEach.call($("compareGrid").querySelectorAll(".compare-cell"), function(cell){
+    if(cell._zoomPct) setCompareZoom(cell, cell._zoomPct);
+  });
+});
+/* 放大后的图片可按住鼠标拖动平移 */
+var compareDrag = null;
+$("compareGrid").addEventListener("mousedown", function(ev){
+  if(ev.button !== 0) return;
+  var wrap = ev.target.closest(".compare-img-wrap");
+  if(!wrap || !wrap.classList.contains("zoom")) return;
+  var r = wrap.getBoundingClientRect();
+  if(ev.clientX - r.left >= wrap.clientWidth || ev.clientY - r.top >= wrap.clientHeight) return;
+  ev.preventDefault();
+  compareDrag = { wrap: wrap, x: ev.clientX, y: ev.clientY, left: wrap.scrollLeft, top: wrap.scrollTop };
+  wrap.classList.add("dragging");
+});
+window.addEventListener("mousemove", function(ev){
+  if(!compareDrag) return;
+  compareDrag.wrap.scrollLeft = compareDrag.left - (ev.clientX - compareDrag.x);
+  compareDrag.wrap.scrollTop = compareDrag.top - (ev.clientY - compareDrag.y);
+});
+window.addEventListener("mouseup", function(){
+  if(!compareDrag) return;
+  compareDrag.wrap.classList.remove("dragging");
+  compareDrag = null;
+});
 $("compareClose").addEventListener("click", closeCompareView);
 $("compareParamsBtn").addEventListener("click", openCompareParamsModal);
 $("compareParamsClose").addEventListener("click", closeCompareParamsModal);

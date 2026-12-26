@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 
 import config
@@ -104,6 +105,8 @@ def _detect_group(graph):
         ins = _node_inputs(node)
         if ct == "UNETLoader":
             name = str(ins.get("unet_name", "")).lower()
+            if "pornmaster" in name:
+                return "Krea 2 PornMaster"
             if "redmix" in name:
                 return "Krea 2 RedMix 3.0"
             if "krea2" in name:
@@ -111,6 +114,44 @@ def _detect_group(graph):
         if ct == "CheckpointLoaderSimple":
             return "Illustrious"
     return "其他"
+
+SERIES_KREA2 = "Krea 2 系列"
+
+def _series_for_group(group):
+    """底模分组所属的架构系列：Krea 2 / RedMix / PornMaster 同属 Krea 2 系列，其他分组各自独立。"""
+    if group in ("Krea 2", "Krea 2 RedMix 3.0", "Krea 2 PornMaster") or str(group or "").startswith("Krea 2 "):
+        return SERIES_KREA2
+    return group or ""
+
+def _detect_series(graph):
+    return _series_for_group(_detect_group(graph))
+
+def _base_model_for_group(group):
+    tpl = _builtin_template(group)
+    return _base_model_name(tpl) if tpl else ""
+
+def _apply_base_group(graph, group):
+    """把工作流的底模加载节点换成指定底模分组的模型；仅允许同系列之间替换。"""
+    target_series = _series_for_group(group)
+    if not target_series or target_series != _detect_series(graph):
+        raise ApiError(400, "底模「%s」与工作流不属于同一系列，不能通用" % group)
+    model_name = _base_model_for_group(group)
+    if not model_name:
+        raise ApiError(400, "该底模没有可用的基础模板：%s" % group)
+    for node in graph.values():
+        if not isinstance(node, dict):
+            continue
+        ct = node.get("class_type")
+        ins = node.get("inputs")
+        if not isinstance(ins, dict):
+            continue
+        if ct in ("UNETLoader", "UnetLoaderGGUF") and isinstance(ins.get("unet_name"), str):
+            ins["unet_name"] = model_name
+            return
+        if ct == "CheckpointLoaderSimple" and isinstance(ins.get("ckpt_name"), str):
+            ins["ckpt_name"] = model_name
+            return
+    raise ApiError(400, "工作流缺少底模加载节点")
 
 def parse_workflow(graph):
     """把 API 格式工作流解析成可编辑字段；不是文生图工作流时返回 None。"""
@@ -153,10 +194,11 @@ def parse_workflow(graph):
         if ct not in ("LoraLoader", "LoraLoaderModelOnly"):
             break
         ins = _node_inputs(node)
+        raw_lora = ins.get("lora_name")
         loras.append({
             "node": cur,
             "class_type": ct,
-            "lora_name": ins.get("lora_name"),
+            "lora_name": raw_lora.replace("\\", "/") if isinstance(raw_lora, str) else raw_lora,
             "strength_model": _num(ins.get("strength_model"), 1.0),
         })
         cur = _link(ins, "model")
@@ -239,17 +281,19 @@ def api_workflows():
                 continue
             if not available:
                 continue
-            items.append({"file": path.name, "label": _preset_label(path), "group": group, "fields": fields})
+            items.append({"file": path.name, "label": _preset_label(path), "group": group, "series": _series_for_group(group), "fields": fields})
     items.sort(key=lambda it: (config.GROUP_ORDER.get(it["group"], 9), -_num_prefix(it["file"]), it["file"]))
     hidden_workflows.sort(key=lambda it: it["file"])
     upscale_models = scan_upscale_models()
     default_model = next((m for m in upscale_models if "ultrasharpv2_lite" in m.lower()), upscale_models[0] if upscale_models else "")
     templates = {}
-    for group in ("Krea 2", "Krea 2 RedMix 3.0", "Illustrious"):
+    for group in ("Krea 2", "Krea 2 RedMix 3.0", "Krea 2 PornMaster", "Illustrious"):
         tpl = _builtin_template(group)
         tpl_fields = parse_workflow(tpl) if tpl else None
         if tpl_fields:
             templates[group] = tpl_fields
+    base_groups = _available_base_groups()
+    all_groups = set(base_groups) | set(templates) | {it["group"] for it in items}
     return {
         "items": items,
         "templates": templates,
@@ -259,12 +303,15 @@ def api_workflows():
         "schedulers": config.SCHEDULERS,
         "upscale_models": upscale_models,
         "default_upscale_model": default_model,
-        "base_groups": _available_base_groups(),
+        "base_groups": base_groups,
+        "group_series": {g: _series_for_group(g) for g in sorted(all_groups)},
     }
 
 def _model_group_from_name(name):
     """按模型文件名推断底模分组（供底模列表/模型库兜底使用）。"""
     n = str(name or "").lower()
+    if "pornmaster" in n:
+        return "Krea 2 PornMaster"
     if "redmix" in n:
         return "Krea 2 RedMix 3.0"
     if "krea2" in n:
@@ -365,11 +412,13 @@ def _clean_lora_chain(raw):
         if not isinstance(name, str) or not name.strip():
             continue
         name = name.strip()
+        parts = files._safe_relative_parts(name)
+        if not parts or not files._model_exists(("loras",), name):
+            raise ApiError(400, "找不到 LoRA 文件：%s" % name)
+        name = "/".join(parts)
         if name in seen:
             continue
         seen.add(name)
-        if not files._model_exists(("loras",), name):
-            raise ApiError(400, "找不到 LoRA 文件：%s" % name)
         loras.append({
             "lora_name": name,
             "strength_model": _clamp_num(item.get("strength_model", 1.0), 1.0, -10.0, 10.0),
@@ -412,21 +461,37 @@ def _clean_preset_edits(edits):
     return clean
 
 
+def _body_model_group(body):
+    group = body.get("model_group")
+    if group is None:
+        group = body.get("group")
+    if isinstance(group, str) and group.strip():
+        return group.strip()
+    return None
+
+
 def api_update_preset(body):
-    """修改工作流预设的提示词、画幅、采样与 LoRA 链等字段并写回文件。"""
+    """修改工作流预设的提示词、画幅、采样与 LoRA 链等字段并写回文件；可选 model_group 同步保存底模。"""
     if not isinstance(body, dict):
         raise ApiError(400, "请求体格式错误")
     with config.WORKFLOW_LOCK:
         path = files._workflow_path(body.get("file"))
         clean = _clean_preset_edits(body.get("edits"))
+        target_group = _body_model_group(body)
         graph = files._read_workflow_json(path)
         fields = parse_workflow(graph)
         if not fields:
             raise ApiError(400, "无法解析该工作流")
+        if target_group:
+            _apply_base_group(graph, target_group)
+            fields = parse_workflow(graph)
+            if not fields:
+                raise ApiError(400, "无法解析该工作流")
         apply_edits(graph, fields, clean)
         files._write_workflow(path, graph)
         saved = parse_workflow(graph)
-    return {"ok": True, "file": path.name, "fields": saved}
+        group = _detect_group(graph)
+    return {"ok": True, "file": path.name, "group": group, "series": _series_for_group(group), "fields": saved}
 
 def _next_workflow_num():
     mx = 0
@@ -455,9 +520,14 @@ def _builtin_template(group):
             "6": {"class_type": "VAEDecode", "inputs": {"samples": ["5", 0], "vae": ["1", 2]}},
             "7": {"class_type": "SaveImage", "inputs": {"filename_prefix": "preset", "images": ["6", 0]}},
         }
-    if group in ("Krea 2", "Krea 2 RedMix 3.0"):
+    if group in ("Krea 2", "Krea 2 RedMix 3.0", "Krea 2 PornMaster"):
         smp = _default_sampler(group)
-        unet = "Krea2RedMix3.0-fp8-scaled-ComfyUI.safetensors" if group == "Krea 2 RedMix 3.0" else "krea2_turbo_fp8_scaled.safetensors"
+        if group == "Krea 2 RedMix 3.0":
+            unet = "Krea2RedMix3.0-fp8-scaled-ComfyUI.safetensors"
+        elif group == "Krea 2 PornMaster":
+            unet = "Pornmaster_krea2_Turbo_int8_convrot_v4.safetensors"
+        else:
+            unet = "krea2_turbo_fp8_scaled.safetensors"
         return {
             "1": {"class_type": "UNETLoader", "inputs": {"unet_name": unet, "weight_dtype": "default"}},
             "2": {"class_type": "CLIPLoader", "inputs": {"clip_name": "qwen3vl_4b_fp8_scaled.safetensors", "type": "krea2", "device": "default"}},
@@ -486,16 +556,18 @@ def api_create_preset(body):
     if len(name) > 48:
         raise ApiError(400, "名称过长（最多 48 字）")
     with config.WORKFLOW_LOCK:
+        target_group = _body_model_group(body)
         if isinstance(from_file, str) and from_file.strip():
             src = files._workflow_path(from_file.strip())
             graph = files._read_workflow_json(src)
+            if target_group:
+                _apply_base_group(graph, target_group)
         else:
-            group = body.get("group")
-            if not isinstance(group, str) or not group.strip():
+            if not target_group:
                 raise ApiError(400, "请选择底模，或指定模板工作流")
-            graph = _builtin_template(group.strip())
+            graph = _builtin_template(target_group)
             if graph is None:
-                raise ApiError(400, "该底模没有内置模板：%s" % group)
+                raise ApiError(400, "该底模没有内置模板：%s" % target_group)
         fields = parse_workflow(graph)
         if not fields:
             raise ApiError(400, "无法解析该工作流")
@@ -531,8 +603,14 @@ def api_create_preset(body):
         "file": file_name,
         "label": _preset_label(path),
         "group": group,
+        "series": _series_for_group(group),
         "fields": saved,
     }
+
+def _comfy_lora_name(name):
+    """ComfyUI 按本机路径分隔符列出 LoRA，写回工作流时转成原生分隔符。"""
+    parts = files._safe_relative_parts(name)
+    return os.sep.join(parts) if parts else name
 
 def apply_edits(graph, fields, edits):
     if not isinstance(edits, dict):
@@ -581,7 +659,7 @@ def apply_edits(graph, fields, edits):
             strength = item["strength_model"]
             nid = str(next_id)
             next_id += 1
-            node_inputs = {"model": [prev_id, prev_slot], "lora_name": name, "strength_model": strength}
+            node_inputs = {"model": [prev_id, prev_slot], "lora_name": _comfy_lora_name(name), "strength_model": strength}
             if kind == "LoraLoader":
                 node_inputs["strength_clip"] = strength
             graph[nid] = {"class_type": kind, "inputs": node_inputs}

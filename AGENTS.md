@@ -101,6 +101,7 @@ LoRA 均为可选，示例预设 `27_krea2_基础通用`、`28_krea2_redmix3_基
 |---|---|---|---|
 | `Krea2/krea2_auroraNostalgia(极光旧梦)-AURORAL-1.3.safetensors` | **★ 推荐** 极光旧梦 1.3（电影感暖调光影 + 半写实，v1.3 修复服饰缺陷与阴阳脸；无触发词，靠长段落提示词；推荐权重 1.0，1.0–1.5 微调） | 约 872 MiB | [Civitai](https://civitai.com/api/download/models/3518667?fileId=3436343) / [Hugging Face](https://huggingface.co/wangyunf/AURORAL-Nostalgia) |
 | `Krea2/krea2_auroraNostalgia(极光旧梦)-AURORAL-1.1.safetensors` | 极光旧梦 1.1（旧版；推荐优先选 1.3；权重 1.0） | 约 872 MiB | [Civitai](https://civitai.com/models/3001800?modelVersionId=3428650) / [Hugging Face](https://huggingface.co/wangyunf/AURORAL-Nostalgia) |
+| `Krea2/krea2_auroraMist(极光雾梦)-AURORAL-1.0_r64.safetensors` | 极光雾梦 v1.0 r64（二次元特调 + 面光优化；无触发词；权重 1.0，0.8–1.5 微调；不能与极光旧梦同时加载） | 约 436 MiB | [Civitai](https://civitai.com/models/3093360?modelVersionId=3531732) |
 | `Krea2/Krea_2_in_real_krea2_3320272_epoch_20.safetensors` | 写实增强 Anime in Real（二次元角色 + 真实摄影背景；触发词 `Kani2reR`；权重 0.6–1.0） | 约 218 MiB | [Civitai](https://civitai.com/models/1979448?modelVersionId=3341474) |
 | `Krea2/ba_style_krea2_v1.safetensors` | BA（蔚蓝档案）画风（权重 0.7–0.8） | 约 219 MiB | [Civitai](https://civitai.com/models/2284180?modelVersionId=3093638) |
 | `Krea2/z3zz4-k2-4_c1-st5000.safetensors` | Z3ZZ4 精致二次元画风（权重 0.3–0.5） | 约 448 MiB | [Civitai](https://civitai.com/models/2771337?modelVersionId=3120222) |
@@ -111,14 +112,19 @@ LoRA 均为可选，示例预设 `27_krea2_基础通用`、`28_krea2_redmix3_基
 | `Krea2/K2-CG.safetensors` | 数字 CG（厚涂写实 CG 质感 + 原创角色；无触发词；权重 0.8–1.0，先试 0.9） | 约 224 MiB | [Civitai](https://civitai.com/api/download/models/3430727?fileId=3326553) |
 | `Krea2/Mrpopo's retro anime_s050.safetensors` | 复古动漫风格（触发词 `retro`；权重 1.0，可试 1.2–1.5） | 约 218 MiB | [Civitai](https://civitai.com/api/download/models/3412316?fileId=3304637) |
 | `Krea2/fedor_bypass.safetensors` | Fedor 过滤绕过（工具类，非画风；无触发词；权重 3–5） | 约 1 MiB | [Civitai](https://civitai.com/models/2746817?modelVersionId=3089754) |
+| `Krea2/Krea2_Lumen.safetensors` | Lumen 动漫赛璐珞 + 电影级光影（无触发词；单用 1.0，叠风格 0.6–0.8；euler/simple 10 步 CFG 1） | 约 218 MiB | [Civitai](https://civitai.com/models/3089099?modelVersionId=3525429) |
 | `WutheringWaves/feixue_k2_2250.safetensors` | 绯雪角色（Krea 2；提示词以 `Feixue (Hiyuki) from Wuthering Waves` 开头；推荐权重 0.85） | 约 218 MiB | [Civitai](https://civitai.com/models/3073265?modelVersionId=3501413) |
 | `WutheringWaves/hiyuki_wuwa_skin1_2d_lr15_step2000.safetensors` | 绯雪 2D 皮肤（Krea 2；触发词 `hiyuki_wuwa`；权重 0.75–1.0） | 约 218 MiB | [Civitai](https://civitai.com/models/3072563?modelVersionId=3500365) |
+| `WutheringWaves/shorekeeper_wuwa_lr14_mi308x.safetensors` | 守岸人（Krea 2；触发词 `shorekeeper_wuwa`；原皮权重 0.90–1.0，私服或叠强画风 0.85–0.95） | 约 218 MiB | [Civitai](https://civitai.com/models/3091980?modelVersionId=3529664) |
+| `WutheringWaves/anna_krea2_fp8_tanger.safetensors` | 安娜原皮 + 二阶段（Krea 2；触发词 `anna (wuthering waves), def style`，二阶段改 `super style`；权重 0.8–1.0） | 约 109 MiB | [Civitai](https://civitai.com/models/3089098?modelVersionId=3525426) |
+| `WutheringWaves/qingxiao_krea2_v1.safetensors` | 清宵（Krea 2；触发词 `qingxiaowuwa` 自带发色瞳色额印流云角；原皮 `white dress, white thighhighs, hair stick, hair ornament, earrings, sword, holding sword, sword fingers`；可换装；权重 1.0，0.85–1.0） | 约 218 MiB | [Civitai](https://civitai.com/models/2864632?modelVersionId=3263500) |
 | `WutheringWaves/Aemeath_Trio_Krea2_RAW_r32_2400.safetensors` | 爱弥斯三形态（Krea 2；触发词 `Aemeath, LittleAme, AcademyAme`；权重 0.75–0.85） | 约 224 MiB | [Civitai](https://civitai.com/api/download/models/3519599?fileId=3437566) |
 | `WutheringWaves/Cartethyia&Fleurdelys_krea2_fp8_tanger.safetensors` | 卡提希娅 & 芙露德莉斯（Krea 2；触发词 `Cartethyia (wuthering waves), Fleurdelys (wuthering waves)`；建议 0.8–1.0 起试） | 约 109 MiB | [Civitai](https://civitai.com/api/download/models/3436893?fileId=3334022) |
 | `MushokuTensei/roxy-k2-01_c1-st5000.safetensors` | 洛琪希角色（Krea 2；触发词 `roxy`；权重 0.9） | 约 224 MiB | [Civitai](https://civitai.com/models/3065506?modelVersionId=3490221) |
 | `MushokuTensei/Sylphiette-k2-01_c1-st5000.safetensors` | 希露菲叶特角色（Krea 2；触发词 `sylphiette`；权重 0.85） | 约 224 MiB | [Civitai](https://civitai.com/models/3065492?modelVersionId=3490202) |
 
 - 极光旧梦有 1.1 与 1.3 两个版本，**默认推荐 1.3**；用户只要一个时选 1.3。
+- 极光雾梦（AURORAL Mist）是极光系列二次元特调，画二次元/日系选它，要电影感/半写实选极光旧梦；两者**不能同时加载**。
 - **让用户选择下载方式**：用户选定要装的 LoRA 后，询问「自己下载」还是「让 AI 下载」（可统一选择，也可逐个指定）：
   - **让 AI 下载**：Civitai 文件通常需要登录，先教用户获取 API Token：登录 [Civitai](https://civitai.com) → 点击右上角头像 → Account settings（账号设置）→ API Keys → 生成/复制 API Key。请用户提供 Token 后，仅在当次下载命令中以 `Authorization: Bearer <token>` 请求头使用（作为临时环境变量传入，绝不写入任何仓库文件、日志或提交，也不要让用户把 Token 发到公开场合）。Hugging Face 的公开文件不需要 Token。下载前按第 2 节测连通性、速度并等用户确认，下载后核对大小与 SHA256（README 的「LoRA SHA256 校验值」；1.3 等较新文件若无校验值，至少确认文件大小一致）。若 Civitai 返回 401/403，说明 Token 无效/缺失或该文件需要更高权限，请用户重新核对 Token 或改为自行下载。
   - **用户自己下载**：把所选 LoRA 的下载链接（上表的 Civitai / Hugging Face 页面或直接下载链接）、必须保持的文件名和放置路径 `ComfyUI/models/loras/<子目录>/<文件名>` 整理给用户；用户放好后回复 AI，AI 再检查文件是否存在、大小/SHA256 是否一致，并确认面板能识别。
@@ -148,7 +154,7 @@ LoRA 均为可选，示例预设 `27_krea2_基础通用`、`28_krea2_redmix3_基
 ComfyUI\.venv\Scripts\python.exe panel\server.py --open
 ```
 
-`panel/server.py` 默认监听 `127.0.0.1:8765`，连接 ComfyUI 的 `http://127.0.0.1:8188`（`config.COMFY_URL`）；`--port`、`--open` 为启动参数。
+`panel/server.py` 默认监听 `127.0.0.1:8765`，连接 ComfyUI 的 `http://127.0.0.1:8188`（`config.COMFY_URL`）；`--port`、`--open`、`--no-reload` 为启动参数。默认由父进程监督、子进程提供服务：监听 `panel/*.py`（不含 `test_*.py`）变更，在无进行中请求且 ComfyUI 队列空闲 3 秒后重启子进程，不中断正在跑图的任务；`--no-reload` 关闭。
 
 本项目有纯标准库的冒烟测试 `panel/test_smoke.py`（不启动 ComfyUI、不访问网络；测试临时目录建在 `temp/` 下并自动清理，不改 `panel/data/panel.db`）。修改后的验证：
 
@@ -163,17 +169,17 @@ ComfyUI\.venv\Scripts\python.exe panel\server.py --open
 
 后端已按职责拆分在 `panel/` 同目录模块中（`server.py` 以脚本运行，`sys.path[0]` 即 `panel/`，模块间用 `import config` 等普通 import）：
 
-- `panel/server.py`：入口 `main()`（解析 `--port/--open`、`db.init_db()`、`comfy.ensure_progress_client()`、启动 `ThreadingHTTPServer` 并打印启动提示）。
+- `panel/server.py`：入口 `main()`（解析 `--port/--open/--no-reload`；默认 `_supervise` 父进程拉起 `_serve` 子进程，`_start_reload_watcher` 监听 `panel/*.py` 变更，经 `handler.ACTIVE_REQUESTS` / `handler.LAST_ACTIVE_AT` 与 ComfyUI `/queue` 判定空闲后以退出码 75 触发重启；子进程执行 `db.init_db()`、`comfy.ensure_progress_client()`、启动 `ThreadingHTTPServer` 并打印启动提示）。
 - `panel/config.py`：路径与常量（`PANEL_DIR`、`ROOT`、`WORKFLOW_DIR`、`COMFY_DIR`、`MODELS_DIR`、`OUTPUT_DIR`、`INPUT_DIR`、`TEMP_DIR`、`VENV_PYTHON`、`DB_PATH`、`COMFY_URL`、`OPENER`、`MAX_REQUEST_BYTES`、`MAX_ZIP_BYTES`、`WORKFLOW_LOCK`、`JOB_TTL`、`IMAGE_EXTS`、`MODEL_EXTS`、`PROXY_ALLOW`、`STATIC_TYPES`、`SAMPLERS`、`SCHEDULERS`、`GROUP_ORDER`）。**测试会改 `config.DB_PATH/WORKFLOW_DIR/OUTPUT_DIR`**，各模块必须通过 `config.X` 动态读取这些路径，不要 `from config import DB_PATH`。
 - `panel/defaults.py`：`PRESET_LABELS`、`DEFAULT_LORA_NAMES/NOTES/TRIGGERS/CATEGORIES`、`LEGACY_LORA_NOTES`、`LORA_CATEGORIES`。
 - `panel/errors.py`：`ApiError`、`ComfyUnavailable`。
 - `panel/files.py`：安全路径与文件工具 `_model_exists`、`_workflow_path`、`_read_workflow_json`、`_write_workflow`、`_resolve_output_file`、`_png_dims`、`_normalize_output_name`。
 - `panel/comfy.py`：进度 WebSocket 客户端与状态（`_ProgressWsClient`、`PROGRESS*`、`ensure_progress_client`、`get_progress`）、`comfy_request`、`comfy_json`、`submit_prompt`、`comfy_error_message`、`api_status`、`api_comfy_start`、`_comfy_listening_pids`、`_comfy_stop`、`api_comfy_restart`。
 - `panel/db.py`：SQLite 基础（`_open_db`、`init_db`、`_hidden_lora_set`、`_hidden_workflow_set`、`_hidden_image_set`）、`api_state`、收藏/偏好（`api_save_favorites`、`api_save_prefs`）、提示词库（`_prompt_row`、`api_prompts`、`api_save_prompt`、`api_delete_prompt`）、LoRA 元数据通用实现 `_save_lora_meta` + 薄封装（`api_save_lora_name/note/category/trigger`）、`_normalize_lora_key`。
-- `panel/workflows.py`：工作流解析与编辑（`parse_workflow`、`_num/_clamp_num/_link/_resolve_text_node/_find_first/_base_model_name/_detect_group/_models_available/_clean_lora_chain/apply_edits`）、扫描与接口（`scan_loras`、`scan_upscale_models`、`_available_base_groups`、`_model_group_from_name`、`api_workflows`、`api_models`）、预设（`_preset_label`、`_num_prefix`、`api_save_preset_loras` 旧接口、`api_update_preset`、`_next_workflow_num`、`_default_sampler`、`_builtin_template`、`api_create_preset`）。
+- `panel/workflows.py`：工作流解析与编辑（`parse_workflow`、`_num/_clamp_num/_link/_resolve_text_node/_find_first/_base_model_name/_detect_group/_detect_series/_series_for_group/_apply_base_group/_models_available/_clean_lora_chain/apply_edits`）、扫描与接口（`scan_loras`、`scan_upscale_models`、`_available_base_groups`、`_model_group_from_name`、`api_workflows`、`api_models`）、预设（`_preset_label`、`_num_prefix`、`api_save_preset_loras` 旧接口、`api_update_preset`、`_next_workflow_num`、`_default_sampler`、`_builtin_template`、`api_create_preset`）。
 - `panel/snapshots.py`：参数快照与 PNG 元数据（`_snapshot_from_graph`、`_png_text_chunks`、`_snapshot_from_png`、`_save_pending_params`、`_bind_image_params`、`_history_output_images`、`_bind_pending_from_comfy`、`api_snapshot_bind`、`_resolve_snapshot`、`api_image_params`、`PENDING_PARAMS_TTL`）。
 - `panel/jobs.py`：任务记录与恢复（`_clean_job_id`、`_job_meta_payload`、`_save_job`、`_delete_job`、`_queue_contains`、`api_active_job`、`api_job_clear`）。
-- `panel/generation.py`：`api_generate`、`api_upscale`。
+- `panel/generation.py`：`api_generate`（可选 `model_group`，同系列内替换底模后再提交）、`api_upscale`。
 - `panel/gallery.py`：`_UPSCALE_NAME_RE`、`_image_upscale_level`、`_load_image_params_map`、`_annotate_upscale_levels`、`api_gallery`、`_image_names_from_body`、`api_image_delete`、`api_image_restore`、`api_images_zip`。
 - `panel/manage.py`：`_remove_lora_from_workflows`、`api_lora_delete`、`api_lora_restore`、`_clear_default_workflow_pref`、`_delete_workflow_local_files`、`api_workflow_delete`、`api_workflow_restore`。
 - `panel/handler.py`：`Handler`（静态文件、`/api/*` 路由、`/comfy/*` 代理）。
@@ -202,16 +208,17 @@ ComfyUI\.venv\Scripts\python.exe panel\server.py --open
 
 - `parse_workflow(graph)` 只接受 API 格式（节点 id 为键）文生图工作流：必须有 `KSampler`、可解析到 `CLIPTextEncode` 的 positive、`EmptyLatentImage`、`SaveImage`；模型链上的 `LoraLoader`/`LoraLoaderModelOnly` 会按顺序收集并反转；负向若解析到独立 `CLIPTextEncode` 则返回 `{node,text}`，否则为 `None`（Krea 2 用 `ConditioningZeroOut` 复用正向）。
 - `_models_available(graph)` 检查 `UNETLoader`/`UnetLoaderGGUF`/`CheckpointLoaderSimple`/`CLIPLoader`/`VAELoader`/`LoraLoader*`/`UpscaleModelLoader` 引用的文件都在 `ComfyUI/models/<对应子目录>` 下；缺失则 `api_workflows()` **直接跳过**该预设（用户看不到）。示例预设依赖这一点。
-- `_detect_group(graph)`：`UNETLoader` 的 `unet_name` 含 `redmix` → `Krea 2 RedMix 3.0`，含 `krea2` → `Krea 2`，`CheckpointLoaderSimple` → `Illustrious`，否则 `其他`。`_available_base_groups()` 扫描 `models/{diffusion_models,checkpoints,unet}` 的文件名，用 `_model_group_from_name` 做同样的子串判定，供左侧底模列表使用。
-- `api_workflows()` 返回 `items`（含 `fields`，按 `GROUP_ORDER` 分组、同组按文件名数字前缀倒序）、`templates`（按分组的内置基础模板 fields，前端临时工作流草稿直接使用）、`hidden_workflows`、`loras`（posix 相对路径）、`samplers`、`schedulers`、`upscale_models`、`default_upscale_model`、`base_groups`。
+- `_detect_group(graph)`：`UNETLoader` 的 `unet_name` 含 `pornmaster` → `Krea 2 PornMaster`，含 `redmix` → `Krea 2 RedMix 3.0`，含 `krea2` → `Krea 2`，`CheckpointLoaderSimple` → `Illustrious`，否则 `其他`。`_available_base_groups()` 扫描 `models/{diffusion_models,checkpoints,unet}` 的文件名，用 `_model_group_from_name` 做同样的子串判定，供左侧底模列表使用。
+- **系列（series）**：`_series_for_group(group)` 把 `Krea 2` / `Krea 2 RedMix 3.0` / `Krea 2 PornMaster`（以及 `Krea 2 ` 开头的分组）归为 `Krea 2 系列`，其他分组各自成系列（`Illustrious` 等）；工作流与预设按系列归类，不再归属单个底模。同系列内切换底模时前端保持当前工作流与全部参数，`api_generate` 的 `model_group` 经 `_apply_base_group(graph, group)` 只替换工作流里的 UNET/Checkpoint 底模文件名；跨系列会报 400。
+- `api_workflows()` 返回 `items`（含 `group`、`series`、`fields`，按 `GROUP_ORDER` 分组、同组按文件名数字前缀倒序）、`templates`（按分组的内置基础模板 fields，前端临时工作流草稿直接使用）、`hidden_workflows`、`loras`（posix 相对路径）、`samplers`、`schedulers`、`upscale_models`、`default_upscale_model`、`base_groups`、`group_series`（底模分组 → 系列）。
 - `apply_edits(graph, fields, edits)` 是写回/提交前的核心：提示词/负向提示词分别限制 20000/4000 字（`/api/generate` 同样生效）、latent（width/height 64–4096，batch 1–8）、采样参数（seed/steps 1–200/cfg 0–50/denoise 0–1、sampler/scheduler 白名单）、LoRA 链（经 `_clean_lora_chain` 校验存在性、去重、最多 24 支、强度 -10..10，再删除旧节点重建 `LoraLoader` 或 `LoraLoaderModelOnly`）、保存前缀（禁止 `..`、以斜杠开头和盘符）。`_write_workflow` 用同目录唯一随机 `.tmp` + `os.replace` 原子写入；`api_save_preset_loras`、`api_update_preset`、`api_create_preset`、`_remove_lora_from_workflows` 及工作流删除均在 `config.WORKFLOW_LOCK`（RLock）内进行。
 - `api_create_preset` 从已有 `from` 工作流或 `_builtin_template(group)` 生成新文件 `NN_name_api.json`（编号 = 现有最大编号 + 1），先重置提示词为空、LoRA 为空、`prefix = name`、默认采样参数（`_default_sampler(group)`），再按可选 `edits`（经 `_clean_preset_edits` 校验）写入；全程在 `WORKFLOW_LOCK` 内 `mkdir` 并写入，校验或写入失败不会留下孤儿文件。
-- 内置模板只在后端 `_builtin_template` 维护，经 `/api/workflows` 的 `templates` 下发；前端 `state.templates` 由 `applyWorkflowsData(data)` 更新，`tempPresetForGroup(group)` 从它深拷贝构造临时预设，`hasInlineTemplate(group)` 判断是否有内置模板，不再写死分组/默认参数。`Illustrious` 属历史兼容，README 文档不涉及。默认采样由 `_default_sampler(group)` 给出：Krea 2 / RedMix `euler/simple/8/cfg 1.0`；Illustrious `dpmpp_2m/karras/25/cfg 6.0`。
+- 内置模板只在后端 `_builtin_template` 维护，经 `/api/workflows` 的 `templates` 下发；前端 `state.templates` 由 `applyWorkflowsData(data)` 更新，`tempPresetForGroup(group)` 从它深拷贝构造临时预设，`hasInlineTemplate(group)` 判断是否有内置模板，不再写死分组/默认参数。`Illustrious` 属历史兼容，README 文档不涉及。默认采样由 `_default_sampler(group)` 给出：Krea 2 / RedMix / PornMaster `euler/simple/8/cfg 1.0`；Illustrious `dpmpp_2m/karras/25/cfg 6.0`。
 
 ### 生成
 
-1. 前端 `collectEdits(preset)` 从表单收集 edits（含已启用的 LoRA）；`POST /api/generate` 传 `{file, edits}` 或临时预设 `{group, edits}`。
-2. `api_generate` 读取/构造图 → `parse_workflow` → `apply_edits` → `submit_prompt` 提交到 ComfyUI `/prompt`（失败返回 502 或 ComfyUI 错误信息）；成功后 `_snapshot_from_graph` 生成参数快照写入 `pending_params`。
+1. 前端 `collectEdits(preset)` 从表单收集 edits（含已启用的 LoRA）；`POST /api/generate` 传 `{file, model_group, edits}`（`model_group` 为创作台当前选中的底模分组，仅同系列允许）或临时预设 `{group, edits}`（`group` 传当前底模分组）。
+2. `api_generate` 读取/构造图 →（可选 `model_group`，同系列时 `_apply_base_group` 替换 UNET/Checkpoint 底模，跨系列报 400）→ `parse_workflow` → `apply_edits` → `submit_prompt` 提交到 ComfyUI `/prompt`（失败返回 502 或 ComfyUI 错误信息）；成功后 `_snapshot_from_graph` 生成参数快照写入 `pending_params`。
 3. 前端 `waitForJob` 每秒左右轮询 `/comfy/history/<prompt_id>`（代理）和 `/api/progress?prompt_id=`；`handleJobDone` 解析 `outputs.*.images`，调用 `POST /api/snapshot_bind` 把 `pending_params` 绑定到 `image_params` 表（key 为输出相对路径，如 `xxx.png` 或 `sub/xxx.png`）。
 4. 兜底：`/api/gallery` 与 `/api/image_params` 会调用 `_bind_pending_from_comfy()` 从 ComfyUI history 认领已完成任务的输出图片。
 5. 前端 `每图一进程`（prefs `restart_each=1`）：`startSplitGenerate` 按 `edits.batch` 拆成逐张串行，每张先 `POST /api/comfy/restart`（杀 8188 端口进程 → 重启），再提交 `batch=1`、`seed=base+index`。每次提交在请求体 `job` 中带 `id`（批次 ID）、`split{index,count}`、`plan{file,group,edits,total,count,batchId}`，后端 `_save_job` 写入 `jobs` 表。
@@ -223,11 +230,11 @@ ComfyUI\.venv\Scripts\python.exe panel\server.py --open
 
 ### 作品隐藏/删除
 
-`api_image_delete`：不勾选 `delete_file` 时只写 `hidden_images`（文件保留，可 `api_image_restore` 恢复）；勾选后删除 `ComfyUI/output` 中的文件，并清理 `image_params`、`favorites`、`hidden_images`。`api_lora_delete` 同理：隐藏写 `hidden_loras`；删除文件会先 `_remove_lora_from_workflows` 从所有引用它的 `workflows/*_api.json` 移除 LoRA，再删文件并清理 `lora_names/notes/categories/triggers/hidden_loras`。`api_workflow_delete`：隐藏写 `hidden_workflows` 并清理默认工作流 prefs；删除文件会删 `*_api.json` 及同名 `*_ui.json`。
+`api_image_delete`：不勾选 `delete_file` 时只写 `hidden_images`（文件保留，可 `api_image_restore` 恢复）；勾选后删除 `ComfyUI/output` 中的文件，并清理 `image_params`、`favorites`、`hidden_images`。`api_lora_delete` 同理：隐藏写 `hidden_loras`；删除文件会先 `_remove_lora_from_workflows` 从所有引用它的 `workflows/*_api.json` 移除 LoRA，再删文件并清理 `lora_names/notes/categories/triggers/weights/hidden_loras`。`api_workflow_delete`：隐藏写 `hidden_workflows` 并清理默认工作流 prefs；删除文件会删 `*_api.json` 及同名 `*_ui.json`。
 
 ### 前端状态
 
-`panel/static/js/core.js` 导出的 `state` 对象是唯一可变状态（`export var state` 只读绑定，各模块只改属性不重新赋值）；`presets`、`presetFile`、`modelGroup`、`templates`、`tempPreset`、`loras`（表单 LoRA）、`gallery`/`galleryMap`、`hiddenImages`、`hiddenWorkflows`、`favorites`（Set）、`prefs`、LoRA 元数据四表、`busy`/`activeJob`、`comfyOnline`、`navBase` 等；多选状态由 `gallery.js` 内部的 `pickMode`（`compare`/`delete`/`fav`/`download`）与 `pickSel` 管理（`pickMode` 以只读绑定导出供搜索取消多选使用）。`prefs` 存在 `prefs` 表，前端键：`theme`、`preset`、`default_model`、`default_workflow:<group>`、`lock_seed`、`restart_each`、`step_limit`、`image_limit`（值都是字符串；`"1"` 表示开启）。`localStorage` 作缓存/草稿（键 `panel_favorites_v1`、`panel_preset_v1`、`easyforme_theme`、`panel_studio_draft_v1`）：创作台编辑 250ms 防抖写草稿，`pagehide`/`beforeunload` 同步落盘；`restoreDraft` 在 `loadPresets` 中恢复并优先于默认底模/默认工作流。所有动态 HTML 都通过 `esc()` 转义或用 `textContent`；新增渲染代码必须继续这样做。
+`panel/static/js/core.js` 导出的 `state` 对象是唯一可变状态（`export var state` 只读绑定，各模块只改属性不重新赋值）；`presets`、`presetFile`、`modelGroup`、`groupSeries`（底模分组 → 系列）、`templates`、`tempPreset`、`loras`（表单 LoRA）、`gallery`/`galleryMap`、`hiddenImages`、`hiddenWorkflows`、`favorites`（Set）、`prefs`、LoRA 元数据四表、`busy`/`activeJob`、`comfyOnline`、`navBase` 等；多选状态由 `gallery.js` 内部的 `pickMode`（`compare`/`delete`/`fav`/`download`）与 `pickSel` 管理（`pickMode` 以只读绑定导出供搜索取消多选使用）。`prefs` 存在 `prefs` 表，前端键：`theme`、`preset`、`default_model`、`default_workflow:<series>`（兼容读取旧的 `default_workflow:<底模分组>`）、`studio_panel_cols`、`lock_seed`、`restart_each`、`step_limit`、`image_limit`（值都是字符串；`"1"` 表示开启）。`localStorage` 作缓存/草稿（键 `panel_favorites_v1`、`panel_preset_v1`、`easyforme_theme`、`panel_studio_draft_v1`）：创作台编辑 250ms 防抖写草稿，`pagehide`/`beforeunload` 同步落盘；`restoreDraft` 在 `loadPresets` 中恢复并优先于默认底模/默认工作流。所有动态 HTML 都通过 `esc()` 转义或用 `textContent`；新增渲染代码必须继续这样做。
 
 ## 7. HTTP API 一览
 
@@ -242,17 +249,18 @@ ComfyUI\.venv\Scripts\python.exe panel\server.py --open
 | GET | `/api/gallery` | — | 输出图片列表（含 `width/height/size/mtime/upscale_max`）与 `hidden` |
 | GET | `/api/status` | — | ComfyUI 在线状态、队列数与设备名 |
 | GET | `/api/progress` | `?prompt_id=` | `{ok, progress:{value,max,ts} \| null}` |
-| GET | `/api/state` | — | favorites、prefs、lora_names/notes/categories/triggers |
+| GET | `/api/state` | — | favorites、prefs、lora_names/notes/categories/triggers/weights |
 | GET | `/api/prompts` | — | 提示词库 |
 | GET | `/api/image_params` | `?path=` | 单图参数快照（含递归 `source`；无快照时回退 PNG tEXt/zTXt 的 `prompt` 元数据） |
 | GET | `/api/image` | `?path=&download=1` | 返回 `ComfyUI/output` 中的图片（防路径穿越） |
 | GET | `/api/active_job` | — | 查询最近任务（`jobs` 表最新一条）：`state` 为 `none/unknown/running/step_done/finished/done/lost`；`unknown` 表示 ComfyUI 不可达，此时不删除任务记录 |
 | POST | `/api/favorites` | `{favorites:[names]}` | 全量替换收藏 |
 | POST | `/api/prefs` | `{prefs:{k:v}}` | upsert 字符串偏好（key≤60、value≤300） |
-| POST | `/api/preset_update` | `{file, edits}` | 校验、应用 edits 并写回 `workflows/*_api.json`，返回最新 `fields` |
-| POST | `/api/preset_create` | `{from?, group?, name, edits?}` | 新建预设文件；`from` 为模板工作流或 `group` 用内置模板；可选 `edits` 一次校验并写入（失败不会生成文件），全程持有 `WORKFLOW_LOCK` |
+| POST | `/api/preset_update` | `{file, edits, model_group?}` | 校验、应用 edits 并写回 `workflows/*_api.json`；可选 `model_group` 把底模加载节点同步为所选底模（仅同系列），返回最新 `fields`/`group`/`series` |
+| POST | `/api/preset_create` | `{from?, group?, model_group?, name, edits?}` | 新建预设文件；`from` 为模板工作流或 `group` 用内置模板，`model_group`/`group` 指定要保存的底模；可选 `edits` 一次校验并写入（失败不会生成文件），全程持有 `WORKFLOW_LOCK` |
 | POST | `/api/preset_loras` | `{file, loras}` | 旧接口，仅更新 LoRA 链（前端已不使用，保留兼容） |
 | POST | `/api/lora_names`、`/api/lora_notes`、`/api/lora_categories`、`/api/lora_triggers` | `{name, ...}` | 写 LoRA 自定义元数据；空值删除记录；分类须在 `LORA_CATEGORIES` 中 |
+| POST | `/api/lora_weights` | `{name, weight}` | 写 LoRA 默认权重（数字，-2..2）；「LoRA 管理」弹窗滑块保存，创作台/工作流编辑添加 LoRA 时取用（未设置分别回退 0.5 / 1.0） |
 | POST | `/api/lora_delete` | `{name, delete_file}` | 隐藏或删除 LoRA 文件并从引用它的预设移除 |
 | POST | `/api/lora_restore` | `{name}` | 取消隐藏 |
 | POST | `/api/workflow_delete` | `{file, delete_file}` | 隐藏或删除预设（含同名 `_ui.json`）并清理默认 prefs |
@@ -278,7 +286,7 @@ ComfyUI\.venv\Scripts\python.exe panel\server.py --open
 |---|---|---|
 | `favorites` | `name PK, created_at` | 收藏图片相对路径 |
 | `prefs` | `key PK, value` | 面板偏好（字符串） |
-| `lora_names` / `lora_notes` / `lora_categories` / `lora_triggers` | `name PK, 对应列` | LoRA 自定义名称/说明/分类/触发词，key 为 posix 相对路径 |
+| `lora_names` / `lora_notes` / `lora_categories` / `lora_triggers` / `lora_weights` | `name PK, 对应列` | LoRA 自定义名称/说明/分类/触发词/默认权重，key 为 posix 相对路径 |
 | `prompts` | `id AUTOINCREMENT, title, prompt, negative, created_at, updated_at` | 提示词库 |
 | `pending_params` | `prompt_id PK, params JSON, created_at` | 已提交未认领的参数快照（TTL 24h，惰性清理） |
 | `image_params` | `name PK, params JSON, created_at` | 输出图片参数快照 |
@@ -287,13 +295,13 @@ ComfyUI\.venv\Scripts\python.exe panel\server.py --open
 | `hidden_workflows` | `file PK, hidden_at` | 被隐藏的工作流文件名 |
 | `hidden_images` | `name PK, hidden_at` | 被隐藏的输出图片路径 |
 
-`init_db()` 在 `lora_names/notes/categories/triggers` 表为空时写入 `DEFAULT_LORA_*`（键为 `models/loras` 下 posix 相对路径）；`LEGACY_LORA_NOTES` 用于把旧默认说明替换为新版说明（仅当当前值等于旧文本）。这些默认元数据不会检查文件是否存在，用户下载同名 LoRA 后即可自动对应。
+`init_db()` 在 `lora_names/notes/categories/triggers/weights` 表为空时写入 `DEFAULT_LORA_*`（键为 `models/loras` 下 posix 相对路径）；`LEGACY_LORA_NOTES` 用于把旧默认说明替换为新版说明（仅当当前值等于旧文本）。这些默认元数据不会检查文件是否存在，用户下载同名 LoRA 后即可自动对应。
 
 ## 9. 硬编码约定与已知限制（改代码前必读）
 
 - **路径校验**：`files._model_exists` 拒绝绝对路径、盘符/冒号、空段及 `.`/`..` 段，并在 `resolve()` 后确认仍在 `MODELS_DIR/<subdir>` 内；`files._workflow_path`、`files._normalize_output_name`、`files._resolve_output_file` 同样拒绝盘符与越界段。`files._delete_file_flag(body)` 要求 `delete_file` 严格为布尔值（缺少为 false，其他类型返回 400）。
 - **路径**：统一定义在 `panel/config.py`（`PANEL_DIR`、`ROOT = PANEL_DIR.parent`、`WORKFLOW_DIR = ROOT/workflows`、`COMFY_DIR = ROOT/ComfyUI`、`DB_PATH = PANEL_DIR/data/panel.db`、`TEMP_DIR = ROOT/temp`）；模块内通过 `config.X` 访问，便于测试替换。
-- **内置模板模型名**（`_builtin_template`）：Krea 2 用 `krea2_turbo_fp8_scaled.safetensors` + `qwen3vl_4b_fp8_scaled.safetensors` + `qwen_image_vae.safetensors`；RedMix 3.0 用 `Krea2RedMix3.0-fp8-scaled-ComfyUI.safetensors`；Illustrious 分支用 `Illustrious-XL-v2.0.safetensors`（历史兼容，文档不涉及，示例也不提供）。分组识别依赖这些文件名中的 `krea2`/`redmix` 子串。
+- **内置模板模型名**（`_builtin_template`）：Krea 2 用 `krea2_turbo_fp8_scaled.safetensors` + `qwen3vl_4b_fp8_scaled.safetensors` + `qwen_image_vae.safetensors`；RedMix 3.0 用 `Krea2RedMix3.0-fp8-scaled-ComfyUI.safetensors`；PornMaster 用 `Pornmaster_krea2_Turbo_int8_convrot_v4.safetensors`；Illustrious 分支用 `Illustrious-XL-v2.0.safetensors`（历史兼容，文档不涉及，示例也不提供）。分组识别依赖这些文件名中的 `krea2`/`redmix`/`pornmaster` 子串。
 - **Windows/AMD 假设**：`api_comfy_start` 要求 `VENV_PYTHON = COMFY_DIR/.venv/Scripts/python.exe`，设置 `PYTHONUTF8=1` 与 `HIP_VISIBLE_DEVICES=1`，启动 `main.py`；`_comfy_listening_pids` 调 `netstat -ano -p TCP`，`_comfy_stop` 调 `taskkill /PID ... /T /F`；`createflags` 为 Windows 专用。Linux/非 `.venv` 环境下这些功能会失败。首次部署时若用户只有一张 AMD 显卡或使用 NVIDIA 显卡，按第 3.3 节把 `HIP_VISIBLE_DEVICES` 改为 `0`/删除，并同步 `start_comfyui.bat`、`启动EI面板.bat`、`panel/comfy.py` 三处。
 - **放大模型优先项**：`scan_upscale_models` 返回 `upscale_models/*.safetensors`；`api_workflows().default_upscale_model` 与 `api_upscale` 都优先文件名含 `ultrasharpv2_lite` 的项，否则第一个；倍率从文件名 (`4x`/`x4`) 推断，无匹配按 2x，最多 2 轮。
 - **任务恢复判定**：`api_active_job` 只有 history 与 queue 两次请求都成功时才返回 `step_done`/`finished`/`lost` 并删除记录；任一失败返回 `unknown` 保留记录。前端 `resumeActiveJob` 开始时先置 `state.busy=true` 禁用生成按钮，避免恢复查询期间重复提交。

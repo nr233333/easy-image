@@ -78,7 +78,7 @@ def api_lora_delete(body):
     conn = db._open_db()
     try:
         with conn:
-            for table in ("lora_names", "lora_notes", "lora_categories", "lora_triggers", "hidden_loras"):
+            for table in ("lora_names", "lora_notes", "lora_categories", "lora_triggers", "lora_weights", "hidden_loras"):
                 conn.execute("DELETE FROM %s WHERE name = ?" % table, (key,))
     finally:
         conn.close()

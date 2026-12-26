@@ -1,5 +1,5 @@
 // 入口：全局键盘快捷键与初始化
-import { $, SIZES, closePopovers, loadServerState, pad2, refreshStatus } from "./core.js";
+import { $, CUSTOM_SIZE, SIZES, closePopovers, loadServerState, pad2, refreshStatus } from "./core.js";
 import { applySeedLock, loadPresets, saveDraft, setBatch } from "./studio.js";
 import { closeAboutModal, closeConfirm, closeDonateModal } from "./ui.js";
 import { closeCompareParamsModal, closeCompareView, closeLightbox, closeParamsModal, loadGallery, stepLightbox } from "./gallery.js";
@@ -48,6 +48,9 @@ function updateKickerDate(){
     o.value = s[0] + "x" + s[1]; o.textContent = s[2];
     sel.appendChild(o);
   });
+  var co = document.createElement("option");
+  co.value = CUSTOM_SIZE; co.textContent = "自定义尺寸…";
+  sel.appendChild(co);
   var seg = $("batchSeg");
   [1, 2, 3, 4].forEach(function(n){
     var b = document.createElement("button");

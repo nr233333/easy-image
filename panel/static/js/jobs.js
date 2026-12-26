@@ -1,6 +1,6 @@
 // 任务与页面控制：进度/恢复、生成、放大、导航、搜索、设置
-import { $, closePopovers, fetchJson, makeClientId, postJson, refreshStatus, savePref, setNavActive, state, toast } from "./core.js";
-import { currentPreset, saveDraft } from "./studio.js";
+import { $, closePopovers, fetchJson, makeClientId, postJson, refreshStatus, savePref, seriesForGroup, setNavActive, state, toast } from "./core.js";
+import { currentPreset, effectivePrompt, presetSeries, saveDraft } from "./studio.js";
 import { openAboutModal, openDonateModal } from "./ui.js";
 import { closeLightbox, loadGallery, pickMode, renderWorks, resetPick, syncWorksFilterUi } from "./gallery.js";
 import { openLoraModal, openModelsModal, openPromptModal, openWfModal } from "./manage.js";
@@ -30,6 +30,12 @@ function clearArtProgress(){
   $("artWarn").classList.remove("show");
   $("artInterrupt").disabled = false;
   $("artInterrupt").textContent = "中断";
+  var stop = $("genStopBtn");
+  if(stop){
+    stop.classList.add("hidden");
+    stop.disabled = false;
+    stop.textContent = "中断";
+  }
 }
 
 /* ---------- 任务进度（后端代连 ComfyUI WebSocket，页面轮询 /api/progress） ---------- */
@@ -144,23 +150,34 @@ function renderJobProgress(job){
   } else {
     warn.classList.remove("show");
   }
+  var stop = $("genStopBtn");
+  if(stop){
+    stop.classList.remove("hidden");
+    stop.disabled = !!job.interrupting;
+    stop.textContent = job.interrupting ? "中断中…" : "中断";
+  }
 }
 
-$("artInterrupt").addEventListener("click", function(){
+function interruptActiveJob(){
   var job = state.activeJob;
   if(!job || job.interrupting) return;
   job.interrupting = true;
-  this.disabled = true;
-  this.textContent = "中断中…";
+  $("artInterrupt").disabled = true;
+  $("artInterrupt").textContent = "中断中…";
+  var stop = $("genStopBtn");
+  if(stop){ stop.disabled = true; stop.textContent = "中断中…"; }
   postJson("/comfy/interrupt", { prompt_id: job.promptId }).then(function(){
     /* ComfyUI 会将任务标记为 interrupted，由历史轮询收尾 */
   }).catch(function(err){
     job.interrupting = false;
     $("artInterrupt").disabled = false;
     $("artInterrupt").textContent = "中断";
+    if(stop){ stop.disabled = false; stop.textContent = "中断"; }
     toast("中断失败：" + (err.message || "未知错误"));
   });
-});
+}
+$("artInterrupt").addEventListener("click", interruptActiveJob);
+$("genStopBtn").addEventListener("click", interruptActiveJob);
 
 function finishJobUi(){
   clearJobTimers(state.activeJob);
@@ -300,18 +317,22 @@ function handleJobDone(job, rec){
   clearServerJob(job.jobId);
   toast((job.kind === "upscale" ? "放大完成：" : "生成完成：") + images[0] + durText);
   if(job.kind === "generate" && state.prefs.lock_seed !== "1"){
-    $("seedIn").value = Math.floor(Math.random() * 2147483647);
+    $("seedIn").value = randomSeed();
     saveDraft();
   }
   loadGallery();
   refreshStatus();
 }
 
+function randomSeed(){
+  return Math.floor(Math.random() * 2147483647);
+}
+
 /* ---------- 生成 ---------- */
 export function collectEdits(preset){
   var f = preset.fields;
   var edits = {
-    prompt: $("promptBox").value,
+    prompt: effectivePrompt(),
     width: state.sizeW,
     height: state.sizeH,
     batch: state.batch,
@@ -334,8 +355,13 @@ export function collectEdits(preset){
 
 function generateRequest(p, edits){
   var body = { client_id: state.clientId, edits: edits };
-  if(p.temp) body.group = p.group;
-  else body.file = p.file;
+  var mg = state.modelGroup && seriesForGroup(state.modelGroup) === presetSeries(p) ? state.modelGroup : p.group;
+  if(p.temp){
+    body.group = mg;
+  } else {
+    body.file = p.file;
+    if(mg) body.model_group = mg;
+  }
   return postJson("/api/generate", body);
 }
 
@@ -358,7 +384,7 @@ $("genBtn").addEventListener("click", function(){
   startSplitGenerate(p, edits, total);
 });
 
-/* 每图一进程：按每版张数逐张串行，每张提交前先重启 ComfyUI，种子依次 +1；批次计划存后端以便刷新后续跑 */
+/* 每图一进程：按每版张数逐张串行，每张提交前先重启 ComfyUI；未锁定种子时每张独立随机，锁定种子时依次 +1；批次计划存后端以便刷新后续跑 */
 function splitStage(label){
   state.busy = true;
   $("genBtn").disabled = true;
@@ -371,10 +397,19 @@ function splitRequestBody(plan, index){
   var e = {};
   Object.keys(plan.edits || {}).forEach(function(k){ e[k] = plan.edits[k]; });
   e.batch = 1;
-  e.seed = (Number(plan.edits && plan.edits.seed) || 0) + index - 1;
+  if(Array.isArray(plan.seeds) && plan.seeds.length >= index){
+    e.seed = Number(plan.seeds[index - 1]) || 0;
+  } else {
+    e.seed = (Number(plan.edits && plan.edits.seed) || 0) + index - 1;
+  }
   var body = { client_id: state.clientId, edits: e };
-  if(plan.file) body.file = plan.file;
-  else body.group = plan.group;
+  var mg = plan.modelGroup || plan.group || null;
+  if(plan.file){
+    body.file = plan.file;
+    if(mg) body.model_group = mg;
+  } else {
+    body.group = mg;
+  }
   body.job = {
     id: plan.batchId,
     total: plan.total || 0,
@@ -385,7 +420,8 @@ function splitRequestBody(plan, index){
       edits: plan.edits || {},
       total: plan.total || 0,
       count: plan.count,
-      batchId: plan.batchId
+      batchId: plan.batchId,
+      seeds: Array.isArray(plan.seeds) ? plan.seeds : null
     }
   };
   return body;
@@ -403,7 +439,7 @@ function splitDone(plan, index, res){
   }
   clearServerJob(plan.batchId);
   if(state.prefs.lock_seed !== "1"){
-    $("seedIn").value = Math.floor(Math.random() * 2147483647);
+    $("seedIn").value = randomSeed();
     saveDraft();
   }
   toast("生成完成：" + res.images[0] + (res.seconds == null ? "" : "（用时 " + fmtDur(res.seconds) + "）"));
@@ -428,14 +464,21 @@ function submitSplitStep(plan, index){
   });
 }
 function startSplitGenerate(p, edits, total){
+  var mg = state.modelGroup && seriesForGroup(state.modelGroup) === presetSeries(p) ? state.modelGroup : p.group;
+  var count = Math.max(1, Number(edits.batch) || 1);
   var plan = {
     file: p.temp ? null : (p.file || null),
     group: p.temp ? (p.group || null) : null,
+    modelGroup: mg,
     edits: edits,
     total: total || 0,
-    count: Math.max(1, Number(edits.batch) || 1),
+    count: count,
     batchId: makeClientId()
   };
+  if(count > 1 && state.prefs.lock_seed !== "1"){
+    plan.seeds = [];
+    for(var i = 0; i < count; i++) plan.seeds.push(randomSeed());
+  }
   submitSplitStep(plan, 1);
 }
 
@@ -446,10 +489,12 @@ function splitPlanFromJob(jobRec){
   return {
     file: raw.file || null,
     group: raw.group || null,
+    modelGroup: raw.modelGroup || null,
     edits: raw.edits || {},
     total: Number(raw.total) || Number(jobRec.total) || 0,
     count: Math.max(1, Number(raw.count) || 1),
-    batchId: raw.batchId || jobRec.id
+    batchId: raw.batchId || jobRec.id,
+    seeds: Array.isArray(raw.seeds) ? raw.seeds.map(function(v){ return Number(v) || 0; }) : null
   };
 }
 function buildResumedJob(jobRec){
@@ -503,7 +548,7 @@ export function resumeActiveJob(){
     if(st === "finished"){
       finishJobUi();
       if(state.prefs.lock_seed !== "1"){
-        $("seedIn").value = Math.floor(Math.random() * 2147483647);
+        $("seedIn").value = randomSeed();
         saveDraft();
       }
       loadGallery();
@@ -668,7 +713,8 @@ $("prefImageLimit").addEventListener("change", function(){
 /* ---------- 设置浮层 ---------- */
 $("setBtn").addEventListener("click", function(ev){
   ev.stopPropagation();
-  $("loraPop").classList.remove("show");
+  var lp = $("loraPop");
+  if(lp) lp.classList.remove("show");
   $("setPop").classList.toggle("show");
 });
 $("setPop").addEventListener("click", function(ev){

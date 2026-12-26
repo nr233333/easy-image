@@ -36,6 +36,12 @@ def api_generate(body):
     fields = workflows.parse_workflow(graph)
     if not fields:
         raise ApiError(400, "无法解析该工作流")
+    model_group = body.get("model_group")
+    if isinstance(model_group, str) and model_group.strip():
+        workflows._apply_base_group(graph, model_group.strip())
+        fields = workflows.parse_workflow(graph)
+        if not fields:
+            raise ApiError(400, "无法解析该工作流")
     workflows.apply_edits(graph, fields, body.get("edits") or {})
     comfy.ensure_progress_client()
     status, data = comfy.submit_prompt(graph, comfy.PROGRESS_CLIENT_ID)

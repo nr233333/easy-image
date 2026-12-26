@@ -28,6 +28,7 @@ def init_db():
             conn.execute("CREATE TABLE IF NOT EXISTS lora_notes (name TEXT PRIMARY KEY, note TEXT NOT NULL)")
             conn.execute("CREATE TABLE IF NOT EXISTS lora_categories (name TEXT PRIMARY KEY, category TEXT NOT NULL)")
             conn.execute("CREATE TABLE IF NOT EXISTS lora_triggers (name TEXT PRIMARY KEY, trigger TEXT NOT NULL)")
+            conn.execute("CREATE TABLE IF NOT EXISTS lora_weights (name TEXT PRIMARY KEY, weight REAL NOT NULL)")
             conn.execute(
                 "CREATE TABLE IF NOT EXISTS prompts ("
                 "id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, prompt TEXT NOT NULL, "
@@ -71,6 +72,11 @@ def init_db():
                     "INSERT OR IGNORE INTO lora_triggers(name, trigger) VALUES (?, ?)",
                     list(defaults.DEFAULT_LORA_TRIGGERS.items()),
                 )
+            if conn.execute("SELECT COUNT(*) FROM lora_weights").fetchone()[0] == 0 and defaults.DEFAULT_LORA_WEIGHTS:
+                conn.executemany(
+                    "INSERT OR IGNORE INTO lora_weights(name, weight) VALUES (?, ?)",
+                    list(defaults.DEFAULT_LORA_WEIGHTS.items()),
+                )
     finally:
         conn.close()
 
@@ -104,6 +110,7 @@ def api_state():
         lora_notes = {k: v for k, v in conn.execute("SELECT name, note FROM lora_notes")}
         lora_categories = {k: v for k, v in conn.execute("SELECT name, category FROM lora_categories")}
         lora_triggers = {k: v for k, v in conn.execute("SELECT name, trigger FROM lora_triggers")}
+        lora_weights = {k: v for k, v in conn.execute("SELECT name, weight FROM lora_weights")}
     finally:
         conn.close()
     return {
@@ -114,6 +121,7 @@ def api_state():
         "lora_notes": lora_notes,
         "lora_categories": lora_categories,
         "lora_triggers": lora_triggers,
+        "lora_weights": lora_weights,
     }
 
 def _save_lora_meta(body, field, table, label, max_len=None, transform=None, validate=None):
@@ -164,6 +172,31 @@ def api_save_lora_trigger(body):
         body, "trigger", "lora_triggers", "触发词", 120,
         transform=lambda value: re.sub(r"\s+", " ", value).strip(),
     )
+
+def api_save_lora_weight(body):
+    if not isinstance(body, dict):
+        raise ApiError(400, "请求体格式错误")
+    raw_name = body.get("name")
+    key = _normalize_lora_key(raw_name)
+    if not files._model_exists(("loras",), key):
+        raise ApiError(400, "找不到 LoRA 文件：%s" % raw_name)
+    value = body.get("weight")
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise ApiError(400, "默认权重必须是数字")
+    value = round(float(value), 2)
+    if value != value or not (-2.0 <= value <= 2.0):
+        raise ApiError(400, "默认权重需在 -2 到 2 之间")
+    conn = _open_db()
+    try:
+        with conn:
+            conn.execute(
+                "INSERT INTO lora_weights(name, weight) VALUES (?, ?) "
+                "ON CONFLICT(name) DO UPDATE SET weight = excluded.weight",
+                (key, value),
+            )
+    finally:
+        conn.close()
+    return {"ok": True, "name": key, "weight": value}
 
 def api_save_favorites(body):
     favs = body.get("favorites") if isinstance(body, dict) else None
